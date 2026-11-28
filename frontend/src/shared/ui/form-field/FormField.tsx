@@ -15,10 +15,12 @@ type FormFieldProps = {
   maxLength: number;
   error?: string;
   required?: boolean;
+  optional?: boolean;
   multiline?: boolean;
   options?: readonly SelectOption[];
   name: string;
   disabled?: boolean;
+  placeholder?: string;
 };
 
 export function FormField({
@@ -29,10 +31,12 @@ export function FormField({
   maxLength,
   error,
   required,
+  optional,
   multiline,
   options,
   name,
   disabled,
+  placeholder,
 }: FormFieldProps) {
   const id = useId();
   const props = {
@@ -42,6 +46,7 @@ export function FormField({
     maxLength,
     required,
     disabled,
+    placeholder,
     onBlur,
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       onChange(event.currentTarget.value),
@@ -51,9 +56,12 @@ export function FormField({
 
   return (
     <div className={styles.field}>
-      <label id={`${id}-label`} htmlFor={id}>
-        {label}
-        {required && <span aria-hidden="true"> *</span>}
+      <label id={`${id}-label`} htmlFor={id} className={optional ? styles.labelWithNote : undefined}>
+        <span>
+          {label}
+          {required && <span aria-hidden="true"> *</span>}
+        </span>
+        {optional && <span className={styles.optional}>Необязательно</span>}
       </label>
       {options ? (
         <Select

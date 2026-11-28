@@ -27,7 +27,8 @@ export function LotOwner({ lot, user, own, local }: { lot: Lot; user: AuthUser |
     };
   }, [lot.owner.id, lot.source, own, local]);
   const details = profile?.id === lot.owner.id ? profile : own ? user : null;
-  const rating = details?.rating ?? lot.owner.rating;
+  const statistics = details?.review_statistics;
+  const rating = statistics?.rating ?? lot.owner.review_statistics.rating;
   const content = (
     <>
       <Avatar name={details?.name ?? lot.owner.name} src={details?.avatarUrl} />
@@ -35,7 +36,7 @@ export function LotOwner({ lot, user, own, local }: { lot: Lot; user: AuthUser |
         <strong>{details?.name ?? lot.owner.name}</strong>
         <div className={styles.ownerMeta}>
           <span>{rating === null ? "Пока нет оценок" : `★ ${rating.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}`}</span>
-          {details?.reviewsCount !== undefined && <span>{details.reviewsCount} отзывов</span>}
+          {statistics && <span>{statistics.reviews_count} отзывов</span>}
           {details?.createdAt && <span>На сайте с {new Date(details.createdAt).getFullYear()}</span>}
         </div>
       </div>

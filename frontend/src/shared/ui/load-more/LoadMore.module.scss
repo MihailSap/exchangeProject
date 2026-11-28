@@ -1,0 +1,36 @@
+.button {
+  display: block;
+  width: min(100%, 220px);
+  min-height: 44px;
+  margin-inline: auto;
+  padding: 9px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-brand);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 500ms ease, color 500ms ease, border-color 500ms ease, transform 180ms ease;
+}
+
+.button:not(:disabled):hover {
+  border-color: var(--color-brand);
+  background: var(--color-hover);
+}
+
+.button:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+.button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button:not(:disabled):active {
+    transform: none;
+  }
+}

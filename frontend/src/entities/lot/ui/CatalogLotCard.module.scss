@@ -84,3 +84,26 @@
     transform: none;
   }
 }
+
+.staticCard {
+  cursor: default;
+}
+
+.staticCard:hover,
+.staticCard:active {
+  border-color: var(--color-border);
+  box-shadow: none;
+  transform: none;
+}
+
+.exchange .photo {
+  height: clamp(94px, 11vw, 146px);
+}
+
+.exchange .body {
+  padding: 8px 1px 1px;
+}
+
+.exchange .price {
+  padding-top: 5px;
+}

@@ -54,6 +54,7 @@ const paths = {
       <path d="m16 16 5 5" />
     </>
   ),
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   plus: <path d="M12 4v16M4 12h16" />,
 } satisfies Record<string, ReactNode>;
 

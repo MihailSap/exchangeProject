@@ -8,7 +8,6 @@ import type { CatalogPageSize } from "./page-size";
 
 function subscribe(onChange: () => void): () => void {
   const queries = [
-    window.matchMedia(`(max-width: ${CATALOG_VIEWPORTS.mobileMax}px)`),
     window.matchMedia(`(max-width: ${CATALOG_VIEWPORTS.tabletMax}px)`),
     window.matchMedia(`(min-width: ${CATALOG_VIEWPORTS.wideMin}px)`),
   ];

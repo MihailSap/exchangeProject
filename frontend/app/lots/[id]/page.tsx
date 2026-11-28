@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 
 import { LotPage } from "@/src/_pages/lot";
+import { NotFoundPage } from "@/src/_pages/not-found";
 import { getCatalogLot } from "@/src/entities/lot";
 
 type Props = { params: Promise<{ id: string }> };
@@ -24,5 +25,5 @@ export default async function Page({ params }: Props) {
 
   if (!/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) < 1) redirect("/");
 
-  return <LotPage id={Number(id)} />;
+  return <LotPage id={Number(id)} notFoundContent={<NotFoundPage />} />;
 }

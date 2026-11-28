@@ -125,7 +125,7 @@ export function createDemoLots(ownerId: number, name: string, region: string): L
           name: `/images/lots/${photo}`,
         }))
         : [{ id: 1, name: `/images/profile/${entry.image}` }],
-    owner: { id: ownerId, name, rating: 14 / 3 },
+    owner: { id: ownerId, name, review_statistics: { rating: 14 / 3, reviews_count: 3 } },
     wants: [
       {
         want_type: "KEYWORDS",
@@ -149,9 +149,17 @@ function readFixtureLots(): Lot[] {
     if (!Array.isArray(value)) return [];
 
     return value.map((entry: unknown) => {
-      if (isLot(entry)) return { ...entry, wants: entry.wants.map((want, index) => ({ ...want, id: want.id ?? Math.max(0, ...entry.wants.map((item) => item.id ?? 0)) + index + 1 })) };
+      if (!isRecord(entry) || !isRecord(entry.owner)) return null;
 
-      if (!isRecord(entry) || !Array.isArray(entry.photos)) return null;
+      const { id, name, rating, review_statistics: statistics } = entry.owner;
+      const owner = statistics === undefined
+        ? { id, name, review_statistics: { rating, reviews_count: rating === null ? 0 : 3 } }
+        : { id, name, review_statistics: statistics };
+
+      const lot = { ...entry, owner };
+      if (isLot(lot)) return { ...lot, wants: lot.wants.map((want, index) => ({ ...want, id: want.id ?? Math.max(0, ...lot.wants.map((item) => item.id ?? 0)) + index + 1 })) };
+
+      if (!Array.isArray(entry.photos)) return null;
 
       const legacy = entry.photos.filter((photo: unknown): photo is { order: number; name: string } =>
         isRecord(photo) && typeof photo.order === "number" && Number.isFinite(photo.order) && typeof photo.name === "string",
@@ -160,7 +168,7 @@ function readFixtureLots(): Lot[] {
       if (legacy.length !== entry.photos.length) return null;
 
       const photos = [...legacy].sort((a, b) => a.order - b.order).map((photo, index) => ({ id: index + 1, name: photo.name }));
-      const migrated = { ...entry, photos };
+      const migrated = { ...lot, photos };
 
       return isLot(migrated) ? migrated : null;
     }).filter((entry): entry is Lot => entry !== null);

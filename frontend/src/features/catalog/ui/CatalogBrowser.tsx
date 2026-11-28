@@ -24,6 +24,7 @@ import { CatalogLotCard } from "@/src/entities/lot/ui";
 import { getRegions } from "@/src/entities/profile";
 import { useSession } from "@/src/entities/session";
 import { Icon } from "@/src/shared/ui/icon";
+import { LoadMore } from "@/src/shared/ui/load-more";
 import { Loading } from "@/src/shared/ui/loading";
 import { Select } from "@/src/shared/ui/select";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
@@ -249,19 +250,8 @@ export function CatalogBrowser({
                   Показано {visible.length}{showTotal ? ` из ${total}` : ""}
                 </span>
                 <div className={styles.loadMoreSlot}>
-                  {appending ? (
-                    <Loading compact label="Загружаем лоты…" />
-                  ) : (
-                    hasMore && (recommendations || !server.error) && (
-                      <button
-                        type="button"
-                        className={styles.secondaryButton}
-                        disabled={pending}
-                        onClick={() => navigate({ page: query.page + 1 }, true)}
-                      >
-                        Загрузить ещё
-                      </button>
-                    )
+                  {(appending || (hasMore && (recommendations || !server.error))) && (
+                    <LoadMore busy={appending || pending} onClick={() => navigate({ page: query.page + 1 }, true)} />
                   )}
                 </div>
               </div>

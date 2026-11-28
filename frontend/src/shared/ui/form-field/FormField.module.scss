@@ -9,6 +9,21 @@
   font-weight: 600;
 }
 
+.labelWithNote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.optional {
+  margin-inline-start: auto;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .field input,
 .field textarea {
   width: 100%;

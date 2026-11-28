@@ -11,6 +11,7 @@ import { LOT_ESTIMATE } from "../model/estimate";
 import { useLot } from "../model/use-lot";
 
 import type { Lot } from "@/src/entities/lot";
+import type { ReactNode } from "react";
 
 import { getLotPath, republishLot } from "@/src/entities/lot";
 import { DeleteLotDialog } from "@/src/features/lot-management";
@@ -33,8 +34,8 @@ const LABELS = {
 };
 
 const DELIVERY = { BOTH: "Доставка и самовывоз", DELIVERY: "Доставка", PICKUP: "Самовывоз" };
-export function LotPage({ id, localLot, fixture = false }: { id: number; localLot?: Lot; fixture?: boolean }) {
-  const { lot, setLot, loaded, error, retry, user, router } = useLot(id, false, localLot, fixture);
+export function LotPage({ id, localLot, fixture = false, notFoundContent }: { id: number; localLot?: Lot; fixture?: boolean; notFoundContent?: ReactNode }) {
+  const { lot, setLot, loaded, error, missing, retry, user, router } = useLot(id, false, localLot, fixture, Boolean(notFoundContent));
   const { notify } = useToast();
   const { receive } = useNotifications();
   const [deleting, setDeleting] = useState(false);
@@ -74,6 +75,8 @@ export function LotPage({ id, localLot, fixture = false }: { id: number; localLo
       setBusy(false);
     }
   }
+
+  if (missing) return notFoundContent;
 
   return (
     <div className={`sitePage ${styles.page}`}>
@@ -203,14 +206,17 @@ export function LotPage({ id, localLot, fixture = false }: { id: number; localLo
                     </>
                   ) : (
                     <>
-                      <button
-                        type="button"
-                        className={styles.primary}
-                        disabled
-                      >
-                        <Icon name="swap" />
-                        Предложить обмен
-                      </button>
+                      {!localLot && lot.status === "ACTIVE" && (!user || canManage) ? (
+                        <Link href={`/offers/new/${lot.id}`} className={styles.primary}>
+                          <Icon name="swap" />
+                          Предложить обмен
+                        </Link>
+                      ) : (
+                        <button type="button" className={styles.primary} disabled>
+                          <Icon name="swap" />
+                          Предложить обмен
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={styles.secondary}

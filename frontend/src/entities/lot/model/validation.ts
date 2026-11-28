@@ -1,5 +1,6 @@
 import type { Lot } from "./lot";
 
+import { isReviewStatistics } from "@/src/shared/api/review-statistics";
 import { isRecord } from "@/src/shared/lib/validation";
 
 const statuses = [
@@ -46,8 +47,7 @@ export function isLot(value: unknown): value is Lot {
     Number.isSafeInteger(value.owner.id) &&
     Number(value.owner.id) > 0 &&
     typeof value.owner.name === "string" &&
-    (value.owner.rating === null ||
-      (typeof value.owner.rating === "number" && Number.isFinite(value.owner.rating))) &&
+    isReviewStatistics(value.owner.review_statistics) &&
     Array.isArray(value.wants) &&
     value.wants.every(
       (want) =>

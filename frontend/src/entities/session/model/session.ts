@@ -1,5 +1,6 @@
 import { accessTokenRole } from "./role";
 
+import { isReviewStatistics, type ReviewStatistics } from "@/src/shared/api/review-statistics";
 import {
   clearStoredSession,
   readStoredSession,
@@ -18,8 +19,7 @@ export type AuthUser = {
   avatarUrl?: string | null;
   region?: string | null;
   contacts?: string | null;
-  rating?: number | null;
-  reviewsCount?: number;
+  review_statistics?: ReviewStatistics;
   createdAt?: string;
 };
 
@@ -46,11 +46,7 @@ export function isAuthUser(value: unknown): value is AuthUser {
     [value.avatarUrl, value.region, value.contacts, value.frozenReason].every(
       (item) => item == null || typeof item === "string",
     ) &&
-    (value.rating == null || (typeof value.rating === "number" && Number.isFinite(value.rating))) &&
-    (value.reviewsCount === undefined ||
-      (typeof value.reviewsCount === "number" &&
-        Number.isSafeInteger(value.reviewsCount) &&
-        value.reviewsCount >= 0))
+    (value.review_statistics === undefined || isReviewStatistics(value.review_statistics))
   );
 }
 

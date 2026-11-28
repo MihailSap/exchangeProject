@@ -1,6 +1,7 @@
 import type { UserProfile } from "../model/profile";
 
 import { ApiError, apiRequest } from "@/src/shared/api/client";
+import { isReviewStatistics } from "@/src/shared/api/review-statistics";
 import { isNonEmptyString, isRecord } from "@/src/shared/lib/validation";
 
 export async function getPublicProfile(id: number): Promise<UserProfile> {
@@ -17,8 +18,7 @@ export async function getPublicProfile(id: number): Promise<UserProfile> {
     data.id !== id ||
     !isNonEmptyString(data.name) ||
     typeof data.email_confirmed !== "boolean" ||
-    (data.rating != null && (typeof data.rating !== "number" || !Number.isFinite(data.rating) || data.rating < 1 || data.rating > 5)) ||
-    (data.reviews_count !== undefined && (typeof data.reviews_count !== "number" || !Number.isSafeInteger(data.reviews_count) || data.reviews_count < 0)) ||
+    !isReviewStatistics(data.review_statistics) ||
     ![data.avatar_url, data.region, data.contacts].every(
       (value) => value == null || typeof value === "string",
     ) ||
@@ -35,8 +35,7 @@ export async function getPublicProfile(id: number): Promise<UserProfile> {
     region: typeof data.region === "string" ? data.region : null,
     contacts: typeof data.contacts === "string" ? data.contacts : null,
     emailConfirmed: data.email_confirmed,
-    ...(typeof data.reviews_count === "number" ? { reviewsCount: data.reviews_count } : {}),
-    rating: typeof data.rating === "number" ? data.rating : null,
+    review_statistics: data.review_statistics,
     ...(typeof data.created_at === "string" ? { createdAt: data.created_at } : {}),
   };
 }

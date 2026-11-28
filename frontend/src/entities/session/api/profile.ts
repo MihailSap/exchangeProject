@@ -3,6 +3,7 @@ import { isAuthUser, readSession, writeSession } from "../model/session";
 import type { AuthUser } from "../model/session";
 
 import { ApiError, apiRequest } from "@/src/shared/api/client";
+import { isReviewStatistics } from "@/src/shared/api/review-statistics";
 import { isRecord } from "@/src/shared/lib/validation";
 
 let profileRequest: { token: string; promise: Promise<AuthUser> } | null = null;
@@ -46,6 +47,9 @@ function parseProfile(envelope: unknown): AuthUser {
     throw new ApiError("Не удалось загрузить профиль. Попробуйте позже.", 502);
 
   const data = envelope.data;
+  if (!isReviewStatistics(data.review_statistics))
+    throw new ApiError("Не удалось загрузить профиль. Попробуйте позже.", 502);
+
   const user = {
     id: data.id,
     email: data.email,
@@ -57,8 +61,7 @@ function parseProfile(envelope: unknown): AuthUser {
     status: data.status,
     role: data.role,
     frozenReason: data.frozen_reason,
-    rating: data.rating,
-    reviewsCount: data.reviews_count,
+    review_statistics: data.review_statistics,
     createdAt: data.created_at,
   };
 

@@ -1,3 +1,5 @@
+import type { ReviewStatistics } from "@/src/shared/api/review-statistics";
+
 export type UserProfile = {
   id: number;
   name: string;
@@ -6,6 +8,5 @@ export type UserProfile = {
   contacts?: string | null;
   emailConfirmed: boolean;
   createdAt?: string;
-  reviewsCount?: number;
-  rating?: number | null;
+  review_statistics?: ReviewStatistics;
 };

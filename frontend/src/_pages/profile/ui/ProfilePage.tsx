@@ -17,6 +17,7 @@ import type { ProfileLotFilter } from "../model/use-profile-lots";
 import type { Lot } from "@/src/entities/lot";
 import type { UserProfile } from "@/src/entities/profile";
 import type { IconName } from "@/src/shared/ui/icon";
+import type { ReactNode } from "react";
 
 import { getLotPath, republishLot } from "@/src/entities/lot";
 import { getPublicProfile, resendConfirmation } from "@/src/entities/profile";
@@ -24,6 +25,7 @@ import { updateSessionProfile, useSession } from "@/src/entities/session";
 import { HelpDialog } from "@/src/features/help";
 import { DeleteLotDialog as LotDialog } from "@/src/features/lot-management";
 import { useNotifications } from "@/src/features/notifications";
+import { useLocalOfferCounts } from "@/src/features/offer-flow";
 import { ProfileSettings } from "@/src/features/profile-settings";
 import { ApiError } from "@/src/shared/api/client";
 import { Avatar } from "@/src/shared/ui/avatar";
@@ -32,12 +34,15 @@ import { Icon } from "@/src/shared/ui/icon";
 import { Loading } from "@/src/shared/ui/loading";
 import { Stars } from "@/src/shared/ui/stars";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
+import { OfferFeed } from "@/src/widgets/offer-list";
 import { SiteFooter, SiteHeader } from "@/src/widgets/site-chrome";
 
 type LoadState =
-  { status: "loading" } | { status: "error" } | { status: "ready"; profile: UserProfile };
+  { status: "loading" } | { status: "error" } | { status: "missing" } | { status: "ready"; profile: UserProfile };
 
 type Section = "lots" | "reviews" | "settings";
+
+const completedOfferStatuses = ["COMPLETED"] as const;
 
 const FILTERS: { value: ProfileLotFilter; label: string }[] = [
   { value: "all", label: "Все лоты" },
@@ -47,7 +52,7 @@ const FILTERS: { value: ProfileLotFilter; label: string }[] = [
   { value: "COMPLETED", label: "Завершённые" },
 ];
 
-export function ProfilePage({ userId }: { userId?: number }) {
+export function ProfilePage({ userId, notFoundContent }: { userId?: number; notFoundContent?: ReactNode }) {
   const own = userId === undefined;
   const { user, ready, setUser } = useSession();
   const viewerId = user?.id;
@@ -108,6 +113,12 @@ export function ProfilePage({ userId }: { userId?: number }) {
       .catch((error: unknown) => {
         if (!active) return;
 
+        if (notFoundContent && error instanceof ApiError && error.status === 404) {
+          setState({ status: "missing" });
+
+          return;
+        }
+
         if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
           router.replace(error.status === 401 && own ? "/login" : "/");
         } else setState({ status: "error" });
@@ -121,7 +132,7 @@ export function ProfilePage({ userId }: { userId?: number }) {
     return () => {
       active = false;
     };
-  }, [ready, viewerId, userId, own, router, notify, attempt]);
+  }, [ready, viewerId, userId, own, router, notify, attempt, notFoundContent]);
 
   useEffect(() => {
     if (!resendAt) return;
@@ -195,8 +206,9 @@ export function ProfilePage({ userId }: { userId?: number }) {
   }));
 
   const exchanges = DEMO_EXCHANGES;
+  const completedCount = useLocalOfferCounts(own ? viewerId : undefined)?.completed;
   const count = (status: ProfileLotFilter) =>
-    status === "COMPLETED" ? exchanges.length : lotList.counts[status] ?? "—";
+    status === "COMPLETED" ? (own ? completedCount ?? "—" : exchanges.length) : lotList.counts[status] ?? "—";
 
   async function onAction(action: LotAction, lot: Lot) {
     if (action === "view") {
@@ -243,6 +255,8 @@ export function ProfilePage({ userId }: { userId?: number }) {
   }
 
   const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
+
+  if (state.status === "missing") return notFoundContent;
 
   return (
     <div className="sitePage">
@@ -409,7 +423,7 @@ export function ProfilePage({ userId }: { userId?: number }) {
                           label: "Завершённые обмены",
                           status: "COMPLETED",
                           icon: "completed",
-                          value: exchanges.length,
+                          value: count("COMPLETED"),
                         },
                       ] as { label: string; status: ProfileLotFilter; icon: string; value: number | string }[]
                     ).map((item) => (
@@ -447,7 +461,10 @@ export function ProfilePage({ userId }: { userId?: number }) {
                     ))}
                   </nav>
                   {filter === "COMPLETED" ? (
-                    <CompletedPanel exchanges={exchanges} />
+                    <div className={styles.completed}>
+                      {own ? <OfferFeed key={profile.id} viewerId={profile.id} statuses={completedOfferStatuses} empty="Завершённых обменов пока нет." />
+                        : <CompletedPanel exchanges={exchanges} />}
+                    </div>
                   ) : lotList.lots.length ? (
                     <>
                       <div className={styles.lots} aria-busy={lotList.loading}>

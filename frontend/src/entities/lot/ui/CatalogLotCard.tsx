@@ -10,21 +10,21 @@ export function CatalogLotCard({
   item,
   spacious = false,
   eager = false,
+  exchange = false,
+  href,
 }: {
-  item: CatalogItem;
+  item: Pick<CatalogItem, "id" | "title" | "image" | "category" | "region" | "cost">;
   spacious?: boolean;
   eager?: boolean;
+  exchange?: boolean;
+  href?: string;
 }) {
-  return (
-    <Link
-      href={`/lots/${encodeURIComponent(item.id)}`}
-      className={`${styles.card} ${spacious ? styles.spacious : ""}`}
-      aria-label={`Посмотреть лот: ${item.title}`}
-    >
+  const content = (
+    <>
       {item.image ? (
         <AssetImage
           src={item.image}
-          alt={item.title}
+          alt={exchange ? "" : item.title}
           width={600}
           height={284}
           className={styles.photo}
@@ -38,6 +38,18 @@ export function CatalogLotCard({
         </span>
         <strong className={styles.price}>{item.cost.toLocaleString("ru-RU")} ₽</strong>
       </span>
+    </>
+  );
+
+  if (exchange && !href) return <article className={`${styles.card} ${styles.exchange} ${styles.staticCard}`}>{content}</article>;
+
+  return (
+    <Link
+      href={href ?? `/lots/${encodeURIComponent(item.id)}`}
+      className={`${styles.card} ${exchange ? styles.exchange : spacious ? styles.spacious : ""}`}
+      aria-label={`Посмотреть лот: ${item.title}`}
+    >
+      {content}
     </Link>
   );
 }

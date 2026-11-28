@@ -212,7 +212,11 @@ export function getCatalogLot(id: string): Lot | undefined {
     },
     region: item.region,
     photos: [{ id: 1, name: item.image }],
-    owner: { id: index + 1, name: "Владелец лота", rating: item.rating },
+    owner: {
+      id: index + 1,
+      name: "Владелец лота",
+      review_statistics: { rating: item.rating, reviews_count: item.rating === null ? 0 : 1 },
+    },
     wants: [{ want_type: "ANY", keywords: null, target_category: null, target_lot: null }],
     status: "ACTIVE",
     published_at: item.publishedAt,

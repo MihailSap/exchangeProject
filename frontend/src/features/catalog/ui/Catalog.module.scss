@@ -411,10 +411,6 @@
   font-size: 12px;
 }
 
-.pagination .secondaryButton {
-  min-width: 237px;
-}
-
 .resultsLoading {
   position: relative;
 }
@@ -601,15 +597,8 @@
 }
 
 .loadMoreSlot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: min(100%, 220px);
   min-height: 46px;
-}
-
-.loadMoreSlot > div {
-  min-height: 46px;
-  padding: 0;
 }
 
 @media (min-width: 1600px) {

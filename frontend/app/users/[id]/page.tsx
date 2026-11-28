@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
+import { NotFoundPage } from "@/src/_pages/not-found";
 import { ProfilePage } from "@/src/_pages/profile";
 
 type Props = { params: Promise<{ id: string }> };
@@ -12,7 +13,7 @@ export default async function PublicProfileRoute({ params }: Props) {
 
   return (
     <Suspense fallback={<main role="status">Загружаем профиль…</main>}>
-      <ProfilePage key={id} userId={Number(id)} />
+      <ProfilePage key={id} userId={Number(id)} notFoundContent={<NotFoundPage />} />
     </Suspense>
   );
 }

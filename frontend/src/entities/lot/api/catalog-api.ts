@@ -24,7 +24,7 @@ export async function getCatalogPage(request: CatalogRequest, viewerId?: number)
       cost: lot.estimated_cost,
       type: lot.type,
       delivery: lot.delivery_method,
-      rating: lot.owner.rating,
+      rating: lot.owner.review_statistics.rating,
       publishedAt: lot.published_at ?? "",
       recommended: false,
     })),

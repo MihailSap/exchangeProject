@@ -193,7 +193,7 @@ test("profile requests share one in-flight response and validate DTO", async () 
     requests += 1;
 
     return Response.json({
-      data: { ...session.user, email_confirmed: true, role: "USER", avatar_url: null, reviews_count: 2 },
+      data: { ...session.user, email_confirmed: true, role: "USER", avatar_url: null, review_statistics: { rating: 4.5, reviews_count: 2 } },
     });
   });
 
@@ -205,7 +205,7 @@ test("profile requests share one in-flight response and validate DTO", async () 
   const user = await first;
   assert.equal(requests, 1);
   assert.equal(user.emailConfirmed, true);
-  assert.equal(model.readSession().user.reviewsCount, 2);
+  assert.deepEqual({ ...model.readSession().user.review_statistics }, { rating: 4.5, reviews_count: 2 });
 });
 
 test("invalid profile response is rejected without overwriting the session", async () => {
@@ -256,7 +256,7 @@ test("profile 401 renews tokens and retries once with the new access", async () 
 
     assert.equal(options.headers.get("Authorization"), "Bearer rotated-access");
 
-    return Response.json({ data: { ...session.user, email_confirmed: true, role: "USER" } });
+    return Response.json({ data: { ...session.user, email_confirmed: true, role: "USER", review_statistics: { rating: null, reviews_count: 0 } } });
   });
 
   const model = env.load("@/src/entities/session/model/session");
@@ -421,6 +421,7 @@ test("multipart profile update preserves boundary headers and synchronizes the s
         ...session.user,
         region: "Москва",
         avatar_url: "new-avatar.png",
+        review_statistics: { rating: null, reviews_count: 0 },
         role: "USER",
         email_confirmed: true,
       },
@@ -442,6 +443,7 @@ test("public profile response is validated and does not expose an email", async 
         id: 2,
         name: "Public User",
         email: "private@example.com",
+        review_statistics: { rating: 4.5, reviews_count: 2 },
         email_confirmed: false,
         region: "Москва",
         created_at: "2025-01-01T00:00:00Z",
@@ -452,6 +454,7 @@ test("public profile response is validated and does not expose an email", async 
   const profile = await env.load("@/src/entities/profile/api/profile-api").getPublicProfile(2);
   assert.equal(profile.id, 2);
   assert.equal("email" in profile, false);
+  assert.deepEqual({ ...profile.review_statistics }, { rating: 4.5, reviews_count: 2 });
   await assert.rejects(
     env.load("@/src/entities/profile/api/profile-api").getPublicProfile(3),
     (error) => error.status === 502,
@@ -784,6 +787,14 @@ test("moderation queue rejects malformed and non-moderation lots without fabrica
   assert.throws(() => parseModerationPage({ data: [lot, lot], meta: { ...meta, total: 2 } }));
   assert.throws(() => parseModerationPage({ data: [lot], meta: { ...meta, per_page: 0 } }));
   assert.throws(() => parseModerationPage({ data: [{ ...lot, photos: null }], meta }));
+  assert.throws(() => parseModerationPage({
+    data: [{ ...lot, owner: { id: lot.owner.id, name: lot.owner.name, rating: null } }],
+    meta,
+  }));
+  assert.throws(() => parseModerationPage({
+    data: [{ ...lot, owner: { ...lot.owner, review_statistics: { rating: 4, reviews_count: -1 } } }],
+    meta,
+  }));
 });
 
 test("immediate wish deletion preserves unsaved text, additions and remaining exchange choices", () => {
@@ -1323,7 +1334,7 @@ test("catalog detail routes resolve complete lots without requesting backend ids
     assert.equal(lot.photos[0].name, item.image);
     assert.equal(lot.estimated_cost, item.cost);
     assert.equal(lot.region, item.region);
-    assert.equal(lot.owner.rating, item.rating);
+    assert.equal(lot.owner.review_statistics.rating, item.rating);
   }
 
   assert.equal(getCatalogLot("1"), undefined);
@@ -1331,22 +1342,22 @@ test("catalog detail routes resolve complete lots without requesting backend ids
   assert.equal(getCatalogLot("../profile"), undefined);
 });
 
-test("catalog batches fill exactly two rows at every grid breakpoint", () => {
+test("catalog batches show four items on mobile and follow desktop grid breakpoints", () => {
   const { load } = environment();
   const { getCatalogPageSize } = load("@/src/features/catalog/model/page-size");
-  for (const [width, columns] of [
-    [320, 1],
-    [600, 1],
-    [601, 2],
-    [1100, 2],
-    [1101, 3],
-    [1440, 3],
-    [1599, 3],
-    [1600, 4],
-    [1920, 4],
-    [2560, 4],
+  for (const [width, pageSize] of [
+    [320, 4],
+    [600, 4],
+    [601, 4],
+    [1100, 4],
+    [1101, 6],
+    [1440, 6],
+    [1599, 6],
+    [1600, 8],
+    [1920, 8],
+    [2560, 8],
   ]) {
-    assert.equal(getCatalogPageSize(width), columns * 2, `width ${width}`);
+    assert.equal(getCatalogPageSize(width), pageSize, `width ${width}`);
   }
 });
 
@@ -1466,6 +1477,7 @@ test("public catalog maps the real paginated DTO, caches pages and rejects malfo
   assert.equal(page.total, 7);
   assert.equal(page.items[0].id, "42");
   assert.equal(page.items[0].image, lot.photos[0].name);
+  assert.equal(page.items[0].rating, lot.owner.review_statistics.rating);
   const ownFiltered = await api.getCatalogPage(query, lot.owner.id);
   assert.equal(ownFiltered.items.length, 0);
   assert.equal(ownFiltered.hasMore, true);
@@ -1504,7 +1516,7 @@ test("profile lot list uses the real owner and status filters and isolates authe
 
 test("server profile role overrides a stale administrative token and rejects unknown roles", async () => {
   let role = "USER";
-  const env = environment(async () => Response.json({ data: { ...session.user, email_confirmed: true, role } }));
+  const env = environment(async () => Response.json({ data: { ...session.user, email_confirmed: true, role, review_statistics: { rating: null, reviews_count: 0 } } }));
   const model = env.load("@/src/entities/session/model/session");
   model.writeSession({ ...session, accessToken: `h.${Buffer.from(JSON.stringify({ role: "ADMIN", exp: 2_000_000_000 })).toString("base64url")}.s` });
   const api = env.load("@/src/entities/session/api/profile");
@@ -1515,15 +1527,25 @@ test("server profile role overrides a stale administrative token and rejects unk
   assert.equal(model.readSession().user.role, "USER");
 });
 
-test("legacy local photo order migrates without losing the saved lot", () => {
+test("legacy local photo order and rating migrate without losing the saved lot", () => {
   const env = environment();
   const fixtures = env.load("@/src/entities/lot/model/fixtures");
   const lot = fixtures.createDemoLots(1, "User", "Москва")[0];
-  env.storage.set("exchange.lot-fixtures.v1", JSON.stringify([{ ...lot, title: "Сохранённое изменение", photos: [{ order: 2, name: "second.png" }, { order: 1, name: "first.png" }] }]));
+  const legacyOwner = { id: lot.owner.id, name: lot.owner.name, rating: 14 / 3 };
+  env.storage.set("exchange.lot-fixtures.v1", JSON.stringify([{
+    ...lot,
+    owner: legacyOwner,
+    title: "Сохранённое изменение",
+    photos: [{ order: 2, name: "second.png" }, { order: 1, name: "first.png" }],
+  }]));
   const migrated = fixtures.getFixtureLot(lot.id);
   assert.equal(migrated.title, "Сохранённое изменение");
   assert.deepEqual(Array.from(migrated.photos, (photo) => photo.name), ["first.png", "second.png"]);
   assert.ok(migrated.photos.every((photo) => photo.id > 0 && !("order" in photo)));
+  assert.deepEqual({ ...migrated.owner.review_statistics }, { rating: 14 / 3, reviews_count: 3 });
+  fixtures.saveFixtureLot(migrated);
+  const [saved] = JSON.parse(env.storage.get("exchange.lot-fixtures.v1"));
+  assert.equal("rating" in saved.owner, false);
 });
 
 test("catalog sends selected rating and delivery filters without a frontend availability gate", () => {
@@ -1635,7 +1657,7 @@ test("avatar deletion calls the explicit endpoint and synchronizes the returned 
     assert.equal(options.body, undefined);
     assert.equal(options.headers.has("Content-Type"), false);
 
-    return Response.json({ data: { ...session.user, avatar_url: null, email_confirmed: true, role: "USER" } });
+    return Response.json({ data: { ...session.user, avatar_url: null, email_confirmed: true, role: "USER", review_statistics: { rating: null, reviews_count: 0 } } });
   });
 
   const model = env.load("@/src/entities/session/model/session");
@@ -1870,4 +1892,130 @@ test("public requests do not renew expired access and mutation 500 is never retr
 
   await assert.rejects(failed.load("@/src/shared/api/client").apiRequest("/lots", { method: "POST", authenticated: true }), (error) => error.status === 500);
   assert.equal(mutations, 1);
+});
+
+test("offer archive includes only terminal statuses without exposing server display values", async () => {
+  let requests = 0;
+  const env = environment(async (url) => {
+    requests++;
+    const params = new URL(url).searchParams;
+    assert.equal(params.get("status"), "COMPLETED|CANCELLED|REJECTED");
+    assert.equal(params.has("direction"), false);
+    assert.equal(params.get("page"), "1");
+    assert.equal(params.get("per_page"), "6");
+
+    return Response.json({
+      data: { content: [offerResponse("COMPLETED")], number: 0, size: 6, totalElements: 7 },
+    });
+  });
+
+  env.load("@/src/entities/session/model/session").writeSession(session);
+  const api = env.load("@/src/entities/offer");
+  const page = await api.getOfferPage({ statuses: api.archiveOfferStatuses }, 1);
+  assert.equal(page.hasMore, true);
+  assert.equal(requests, 1);
+  assert.equal(await api.getOfferPage({ statuses: api.archiveOfferStatuses }, 1), page);
+  const offer = page.offers[0];
+  assert.equal(offer.hasMessage, true);
+  assert.equal(api.offerDirection(offer, 1), "OUTGOING");
+  assert.equal(api.offerDirection(offer, 2), "INCOMING");
+  assert.equal(api.offerDirection(offer, 3), null);
+  assert.equal(api.offerPath(offer.id, offer.status), "/offers/42/success");
+  assert.equal(api.offerPath(offer.id, "REJECTED"), "/offers/42/closed");
+  assert.equal(api.offerPath(offer.id, "SENT"), "/offers/42");
+  assert.doesNotMatch(JSON.stringify(api.previewOffer(offer, 1)), /private display value/);
+});
+
+test("offer mutations send actual selected identifiers and preserve server failures", async () => {
+  const requests = [];
+  const env = environment(async (url, options) => {
+    const path = new URL(url).pathname;
+    requests.push({ path, body: options.body ? JSON.parse(options.body) : null });
+    assert.equal(options.method, "POST");
+    assert.equal(options.headers.get("Authorization"), "Bearer access");
+    if (path.endsWith("/reject")) {
+      return Response.json({ error: { message: "Предложение уже обработано" } }, { status: 409 });
+    }
+
+    if (path.endsWith("/reviews")) return Response.json({ data: { id: 73, offerId: 42 } });
+
+    return Response.json({ data: offerResponse(path.endsWith("/cancel") ? "CANCELLED" : "SENT") });
+  });
+
+  env.load("@/src/entities/session/model/session").writeSession(session);
+  const api = env.load("@/src/entities/offer");
+  assert.equal((await api.createOffer(27, [13, 15], "Сообщение")).id, 42);
+  await assert.rejects(api.changeOffer(42, "reject"), { status: 409, message: "Предложение уже обработано" });
+  assert.equal((await api.changeOffer(42, "cancel")).status, "CANCELLED");
+  await api.submitOfferReview(42, 4, "Спасибо");
+  assert.deepEqual(requests, [
+    { path: "/api/v1/offers", body: { target_lot_id: 27, offer_lot_ids: [13, 15], message: "Сообщение" } },
+    { path: "/api/v1/offers/42/reject", body: null },
+    { path: "/api/v1/offers/42/cancel", body: null },
+    { path: "/api/v1/reviews", body: { offerId: 42, rating: 4, text: "Спасибо" } },
+  ]);
+});
+
+function offerResponse(status) {
+  return {
+    id: 42,
+    status,
+    initiator: { id: 1, name: "private display value" },
+    recipient: { id: 2, name: "private display value" },
+    target_lot: { id: 27, title: "private display value" },
+    offer_lots: [{ id: 13, title: "private display value" }, { id: 15, title: "private display value" }],
+    message: "private display value",
+  };
+}
+
+test("local offers provide a full exchange flow without network requests", async () => {
+  const network = () => assert.fail("Local offers must never access the network");
+  const env = environment(network);
+  const local = env.load("@/src/entities/offer");
+  const viewerId = 10;
+  const incoming = { statuses: local.pendingOfferStatuses, direction: "INCOMING" };
+  const page = await local.getLocalOfferPage(viewerId, incoming, 1);
+  assert.equal(page.offers.length, 6);
+  assert.equal(page.hasMore, true);
+  assert.equal((await local.getLocalOfferPage(viewerId, incoming, 2)).offers.length, 2);
+
+  const first = page.offers[0];
+  const localLinks = local.offerReferenceLinks(first, viewerId);
+  assert.equal(localLinks.partner, `/users/${first.initiatorId}`);
+  assert.equal(localLinks.lot(String(first.targetLotId)), `/lots/${first.targetLotId}`);
+  assert.equal((await local.getLocalOffer(viewerId, first.id)).status, "VIEWED");
+  await assert.rejects(local.changeLocalOffer(viewerId, first.id, "cancel"), { status: 409 });
+  assert.equal((await local.changeLocalOffer(viewerId, first.id, "reject")).status, "REJECTED");
+
+  const created = await local.createLocalOffer(viewerId, 41, 42, [43, 44], "Мой комментарий");
+  const path = local.localOfferPath(created.id, created.status);
+  const linked = local.offerReferenceLinks(created, viewerId);
+  assert.equal(linked.partner, "/users/41");
+  assert.equal(linked.lot(String(created.targetLotId)), "/lots/42");
+  assert.equal(local.readLocalOfferId(path.split("/").at(-1)), created.id);
+  assert.equal(local.readLocalOfferId(String(created.id)), null);
+  assert.equal((await local.getLocalOffer(viewerId, created.id)).message, "Мой комментарий");
+  assert.equal((await local.changeLocalOffer(viewerId, created.id, "cancel")).status, "CANCELLED");
+  await assert.rejects(local.getLocalOffer(20, created.id), { status: 404 });
+
+  const archived = await local.getLocalOfferPage(viewerId, { statuses: local.archiveOfferStatuses }, 1);
+  assert.ok(archived.offers.length > 0 && archived.offers.every((offer) => ["COMPLETED", "REJECTED", "CANCELLED"].includes(offer.status)));
+
+  const accepted = await local.getLocalOfferPage(viewerId, { statuses: local.acceptedOfferStatuses }, 1);
+  const waiting = accepted.offers.find((offer) => offer.status === "HALF_COMPLETED");
+  const open = accepted.offers.find((offer) => offer.status === "ACCEPTED");
+  assert.equal((await local.changeLocalOffer(viewerId, open.id, "complete")).status, "HALF_COMPLETED");
+  assert.equal((await local.changeLocalOffer(viewerId, open.id, "fail")).status, "CANCELLED");
+
+  const finished = await local.changeLocalOffer(viewerId, waiting.id, "complete");
+  assert.equal(finished.status, "COMPLETED");
+  await local.submitLocalOfferReview(viewerId, finished.id, 4, "Спасибо");
+  await assert.rejects(local.submitLocalOfferReview(viewerId, finished.id, 5, ""), { status: 409 });
+
+  const reload = environment(network);
+  for (const [key, value] of env.storage) reload.storage.set(key, value);
+
+  const reopened = await reload.load("@/src/entities/offer").getLocalOffer(viewerId, finished.id);
+  assert.deepEqual({ ...reopened.review }, { rating: 4, text: "Спасибо" });
+  assert.equal(reopened.confirmedByViewer, true);
 });

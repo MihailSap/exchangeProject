@@ -5,7 +5,7 @@ import ru.urfu.exchangeProject.model.BaseEntity;
 import ru.urfu.exchangeProject.model.user.User;
 
 @Entity
-@Table(name = "notifications_settings")
+@Table(name = "notification_settings")
 public class NotificationsSettings extends BaseEntity {
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)

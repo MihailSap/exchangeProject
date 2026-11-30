@@ -31,3 +31,5 @@ databaseChangeLog:
       file: db/changelog/changeset/015-create-notifications.yml
   - include:
       file: db/changelog/changeset/016-create-notifications-settings.yml
+  - include:
+      file: db/changelog/changeset/017-add-default-notification-settings.yml

@@ -110,6 +110,7 @@ public class LotController {
             @RequestParam(defaultValue = "false") boolean pickup,
             @RequestParam(name = "by_user", required = false)
             @Positive Long byUser,
+            @RequestParam(name = "is_mine", required = false) Boolean isMine,
             @RequestParam(required = false) String status,
             @RequestParam(name = "min_cost", required = false)
             BigDecimal minCost,
@@ -120,6 +121,10 @@ public class LotController {
             @RequestParam(name = "per_page", defaultValue = "20")
             int perPage
     ) throws CategoryNotFound {
+        if (isMine != null && byUser != null) {
+            throw new BadRequestException();
+        }
+        User currentUser = isMine != null ? authService.getAuthenticatedUser() : null;
         List<LotStatus> statuses = parseStatuses(status);
         Page<Lot> lotPage = lotService.searchLots(
                 q,
@@ -129,6 +134,8 @@ public class LotController {
                 delivery,
                 pickup,
                 byUser,
+                isMine,
+                currentUser,
                 statuses,
                 minCost,
                 maxCost,
@@ -138,7 +145,10 @@ public class LotController {
         );
 
         List<LotResponse> lotResponses = lotPage
-                .map(l -> lotMapper.mapToLotResponse(l, reviewService.getReviewStatistics(l.getUser().getId())))
+                .map(l -> lotMapper.mapToLotResponse(
+                        l,
+                        reviewService.getReviewStatistics(l.getUser().getId())
+                ))
                 .getContent();
 
         return new LotListResponse(
@@ -186,11 +196,10 @@ public class LotController {
 
         List<MultipartFile> lotCreateRequestPhotos = lotCreateRequest.photos();
         List<WantCreateRequest> lotCreateRequestWants = lotCreateRequest.wants();
-        if(lotCreateRequestPhotos != null && lotCreateRequestWants != null){
-            int lotPhotoCount = lotCreateRequestPhotos.size();
-            if(lotPhotoCount < 1 || lotPhotoCount > 10 || lotCreateRequestWants.isEmpty()){
-                throw new BadRequestException();
-            }
+        if(lotCreateRequestPhotos == null || lotCreateRequestWants == null
+                || lotCreateRequestPhotos.isEmpty() ||  lotCreateRequestWants.isEmpty()
+                || lotCreateRequestPhotos.size() > 10 ){
+            throw new BadRequestException();
         }
 
         Lot lot = lotService.create(lotCreateRequest, region, user);

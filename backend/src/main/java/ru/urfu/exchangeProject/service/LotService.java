@@ -38,6 +38,8 @@ public interface LotService {
             boolean delivery,
             boolean pickup,
             Long byUser,
+            Boolean isMine,
+            User currentUser,
             List<LotStatus> statuses,
             BigDecimal minCost,
             BigDecimal maxCost,

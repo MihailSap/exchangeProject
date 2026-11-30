@@ -206,7 +206,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         User user = userService.create(request);
-        sendConfirmation(user);
+//        sendConfirmation(user);
         return user;
     }
 

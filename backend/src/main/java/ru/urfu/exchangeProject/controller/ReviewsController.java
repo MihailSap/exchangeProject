@@ -12,6 +12,8 @@ import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
 import ru.urfu.exchangeProject.dto.review.ReviewCreateRequest;
 import ru.urfu.exchangeProject.dto.review.ReviewResponse;
 import ru.urfu.exchangeProject.dto.review.ReviewUpdateRequest;
+import ru.urfu.exchangeProject.exception.customEx.news.AccountFrozenException;
+import ru.urfu.exchangeProject.exception.customEx.news.EmailNotConfirmedException;
 import ru.urfu.exchangeProject.exception.globalEx.ConflictException;
 import ru.urfu.exchangeProject.exception.globalEx.ForbiddenException;
 import ru.urfu.exchangeProject.mapper.ReviewMapper;
@@ -19,6 +21,7 @@ import ru.urfu.exchangeProject.model.offer.Offer;
 import ru.urfu.exchangeProject.model.offer.OfferStatus;
 import ru.urfu.exchangeProject.model.review.Review;
 import ru.urfu.exchangeProject.model.user.User;
+import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.service.AuthService;
 import ru.urfu.exchangeProject.service.OfferService;
 import ru.urfu.exchangeProject.service.ReviewService;
@@ -53,6 +56,12 @@ public class ReviewsController {
     @PostMapping
     public BaseResponse<ReviewResponse> create(@RequestBody @Valid ReviewCreateRequest reviewCreateRequest){
         User authenticatedUser = authService.getAuthenticatedUser();
+        if(authenticatedUser.getStatus() == UserStatus.FROZEN){
+            throw new AccountFrozenException(authenticatedUser.getFrozenReason());
+        }
+        if(!authenticatedUser.isEmailConfirmed()){
+            throw new EmailNotConfirmedException();
+        }
         Offer offer = offerService.getById(reviewCreateRequest.offerId());
         if (offer.getStatus() != OfferStatus.COMPLETED) {
             throw new ConflictException(ErrorCode.INVALID_STATUS_TRANSITION);
@@ -76,6 +85,9 @@ public class ReviewsController {
     public BaseResponse<ReviewResponse> update(
             @PathVariable("id") Long id, @RequestBody @Valid ReviewUpdateRequest reviewUpdateRequest){
         User authenticatedUser = authService.getAuthenticatedUser();
+        if(authenticatedUser.getStatus() == UserStatus.FROZEN){
+            throw new AccountFrozenException(authenticatedUser.getFrozenReason());
+        }
         Review review = reviewService.getById(id);
         validateAccess(authenticatedUser, review);
 
@@ -96,6 +108,9 @@ public class ReviewsController {
     @DeleteMapping("/{id}")
     public BaseResponse<ReviewResponse> delete(@PathVariable("id") Long id){
         User authenticatedUser = authService.getAuthenticatedUser();
+        if(authenticatedUser.getStatus() == UserStatus.FROZEN){
+            throw new AccountFrozenException(authenticatedUser.getFrozenReason());
+        }
         Review review = reviewService.getById(id);
         validateAccess(authenticatedUser, review);
 

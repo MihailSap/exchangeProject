@@ -8,8 +8,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
 import ru.urfu.exchangeProject.PathsConstants;
 import ru.urfu.exchangeProject.dto.BaseResponse;
+import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
 import ru.urfu.exchangeProject.dto.notifications.*;
 import ru.urfu.exchangeProject.exception.customEx.news.BadRequestException;
+import ru.urfu.exchangeProject.exception.globalEx.ForbiddenException;
 import ru.urfu.exchangeProject.mapper.NotificationMapper;
 import ru.urfu.exchangeProject.model.notification.Notification;
 import ru.urfu.exchangeProject.model.notification.NotificationsSettings;
@@ -72,7 +74,7 @@ public class NotificationController {
     public void read(@RequestBody NotificationsReadRequest request){
         User user = authService.getAuthenticatedUser();
         List<Notification> notifications = new ArrayList<>();
-        if(request.all()){
+        if(Boolean.TRUE.equals(request.all())){
             notifications = notificationService.getUnreadByUser(user);
             if(notifications.isEmpty()){
                 throw new BadRequestException();
@@ -84,6 +86,9 @@ public class NotificationController {
             }
             for(Long notificationId : notificationIds){
                 Notification notification = notificationService.getById(notificationId);
+                if(!user.equals(notification.getUser())){
+                    throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
+                }
                 if(notification.isRead()
                         || (notification.getExpiresAt() != null && notification.getExpiresAt().isBefore(Instant.now()))){
                     throw new BadRequestException();

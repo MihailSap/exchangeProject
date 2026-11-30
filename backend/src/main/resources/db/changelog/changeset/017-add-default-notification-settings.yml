@@ -1,0 +1,26 @@
+databaseChangeLog:
+  - changeSet:
+      id: 17
+      author: SapeginMihail
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO notification_settings (
+                  user_id,
+                  new_offers,
+                  chat_messages,
+                  reviews,
+                  info
+              )
+              SELECT
+                  u.id,
+                  TRUE,
+                  TRUE,
+                  TRUE,
+                  TRUE
+              FROM users u
+              WHERE NOT EXISTS (
+                  SELECT 1
+                  FROM notification_settings ns
+                  WHERE ns.user_id = u.id
+              );

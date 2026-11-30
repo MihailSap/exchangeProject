@@ -127,10 +127,16 @@ public class OfferController {
         User initiator = authService.getAuthenticatedUser();
         validateUser(initiator);
 
-        Lot targetLot = lotService.getById(request.targetLotId());
-
+        Long targetLotId = request.targetLotId();
+        if(targetLotId == null){
+            throw new BadRequestException();
+        }
+        Lot targetLot = lotService.getById(targetLotId);
         if (Objects.equals(targetLot.getUser().getId(), initiator.getId())) {
             throw new ConflictException(ErrorCode.SELF_OFFER_NOT_ALLOWED);
+        }
+        if(targetLot.getUser().getStatus() == UserStatus.FROZEN){
+            throw new ForbiddenException(ErrorCode.ACCOUNT_FROZEN);
         }
         if (targetLot.getStatus() != LotStatus.ACTIVE) {
             throw new LotConflictException();
@@ -283,7 +289,7 @@ public class OfferController {
     }
 
     private void validateOfferLots(Offer offer){
-        if(offer.getTargetLot().getStatus() == LotStatus.ACTIVE){
+        if(offer.getTargetLot().getStatus() != LotStatus.ACTIVE){
             throw new LotConflictException();
         }
 

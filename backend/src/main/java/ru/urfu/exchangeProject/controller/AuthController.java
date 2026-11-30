@@ -22,6 +22,7 @@ import ru.urfu.exchangeProject.model.jwt.JwtToken;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.service.AuthService;
+import ru.urfu.exchangeProject.service.NotificationsSettingsService;
 import ru.urfu.exchangeProject.service.UserService;
 
 @Tag(name = "Аутентификация")
@@ -30,16 +31,19 @@ import ru.urfu.exchangeProject.service.UserService;
 public class AuthController {
 
     private final AuthService authService;
+    private final NotificationsSettingsService notificationsSettingsService;
     private final UserService userService;
     private final UserMapper userMapper;
 
     @Autowired
     public AuthController(
             AuthService authService,
+            NotificationsSettingsService notificationsSettingsService,
             UserService userService,
             UserMapper userMapper
     ) {
         this.authService = authService;
+        this.notificationsSettingsService = notificationsSettingsService;
         this.userService = userService;
         this.userMapper = userMapper;
     }
@@ -49,6 +53,7 @@ public class AuthController {
     @PostMapping("/register")
     public BaseResponse<UserRegisterResponse> register(@RequestBody @Valid RegisterRequest request) {
         User user = authService.register(request);
+        notificationsSettingsService.createDefault(user);
         UserRegisterResponse userResponse = userMapper.mapToUserRegisterResponse(user);
         return new BaseResponse<>(userResponse);
     }

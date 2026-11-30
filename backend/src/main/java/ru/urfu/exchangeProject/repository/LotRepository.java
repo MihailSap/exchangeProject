@@ -58,6 +58,17 @@ public interface LotRepository extends JpaRepository<Lot, Long> {
                        OR u.id = :byUser
                   )
 
+                AND (
+                    :filterByCurrentUser = false
+                    OR (
+                        :excludeCurrentUser = false
+                        AND u.id = :currentUserId
+                    )
+                    OR (
+                        :excludeCurrentUser = true
+                        AND u.id <> :currentUserId
+                    )
+                )
                   AND (
                        :filterByStatus = false
                        OR l.status IN :statuses
@@ -112,6 +123,17 @@ public interface LotRepository extends JpaRepository<Lot, Long> {
                        OR u.id = :byUser
                   )
 
+                AND (
+                    :filterByCurrentUser = false
+                    OR (
+                        :excludeCurrentUser = false
+                        AND u.id = :currentUserId
+                    )
+                    OR (
+                        :excludeCurrentUser = true
+                        AND u.id <> :currentUserId
+                    )
+                )
                   AND (
                        :filterByStatus = false
                        OR l.status IN :statuses
@@ -138,6 +160,9 @@ public interface LotRepository extends JpaRepository<Lot, Long> {
             @Param("filterByDeliveryMethod") boolean filterByDeliveryMethod,
             @Param("deliveryMethods") List<DeliveryMethod> deliveryMethods,
             @Param("byUser") Long byUser,
+            @Param("filterByCurrentUser") boolean filterByCurrentUser,
+            @Param("excludeCurrentUser") boolean excludeCurrentUser,
+            @Param("currentUserId") Long currentUserId,
             @Param("filterByStatus") boolean filterByStatus,
             @Param("statuses") List<LotStatus> statuses,
             @Param("minCost") BigDecimal minCost,

@@ -61,7 +61,7 @@ public class UserController {
             @RequestParam(name = "per_page", defaultValue = "20") int perPage,
             @RequestParam(required = false) String sort
     ) throws UserNotFoundException {
-        if (page < 1 || perPage < 1) {
+        if (page < 1 || perPage < 1 || perPage > 100_000) {
             throw new BadRequestException();
         }
         userService.getById(userId);

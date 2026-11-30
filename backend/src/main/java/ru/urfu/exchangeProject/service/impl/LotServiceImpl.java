@@ -71,6 +71,8 @@ public class LotServiceImpl implements LotService {
             boolean delivery,
             boolean pickup,
             Long byUser,
+            Boolean isMine,
+            User currentUser,
             List<LotStatus> statuses,
             BigDecimal minCost,
             BigDecimal maxCost,
@@ -78,7 +80,6 @@ public class LotServiceImpl implements LotService {
             int page,
             int perPage
     ) throws CategoryNotFound {
-
         if (minCost != null && maxCost != null && minCost.compareTo(maxCost) > 0
                 || (minCost != null && minCost.compareTo(BigDecimal.ZERO) < 0)
                 || (maxCost != null && maxCost.compareTo(BigDecimal.ZERO) < 0)
@@ -140,10 +141,13 @@ public class LotServiceImpl implements LotService {
 
         boolean filterByStatus = statuses != null && !statuses.isEmpty();
 
-        // Если статусы не переданы, фильтрация по ним не применяется.
         List<LotStatus> statusesForQuery = filterByStatus
                 ? statuses
                 : List.of(LotStatus.values());
+
+        boolean filterByCurrentUser = isMine != null;
+        boolean excludeCurrentUser = Boolean.FALSE.equals(isMine);
+        Long currentUserId = currentUser != null ? currentUser.getId() : null;
 
         return lotRepository.searchLots(
                 UserStatus.FROZEN,
@@ -155,6 +159,9 @@ public class LotServiceImpl implements LotService {
                 filterByDeliveryMethod,
                 deliveryMethods,
                 byUser,
+                filterByCurrentUser,
+                excludeCurrentUser,
+                currentUserId,
                 filterByStatus,
                 statusesForQuery,
                 minCost,

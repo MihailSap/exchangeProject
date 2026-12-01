@@ -16,6 +16,8 @@ import java.util.List;
 
 public interface LotService {
 
+    List<Lot> getSimilar(Lot lot);
+
     Lot getById(long id) throws LotNotFoundException;
 
     Lot create(LotCreateRequest lotCreateRequest, String region, User user) throws CategoryNotFound;

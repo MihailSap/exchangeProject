@@ -56,6 +56,59 @@ public class LotServiceImpl implements LotService {
 
     @Transactional(readOnly = true)
     @Override
+    public List<Lot> getSimilar(Lot lot) {
+        long id = lot.getId();
+        Long categoryId = lot.getCategory().getId();
+        LotType type = lot.getType();
+
+        List<Lot> similarLots = new ArrayList<>(5);
+
+        similarLots.addAll(
+                lotRepository.findSimilarByCategoryAndType(
+                        id,
+                        categoryId,
+                        type,
+                        LotStatus.ACTIVE,
+                        UserStatus.FROZEN,
+                        PageRequest.of(0, 5)
+                )
+        );
+
+        int remaining = 5 - similarLots.size();
+
+        if (remaining > 0) {
+            similarLots.addAll(
+                    lotRepository.findSimilarByCategory(
+                            id,
+                            categoryId,
+                            type,
+                            LotStatus.ACTIVE,
+                            UserStatus.FROZEN,
+                            PageRequest.of(0, remaining)
+                    )
+            );
+        }
+
+        remaining = 5 - similarLots.size();
+
+        if (remaining > 0) {
+            similarLots.addAll(
+                    lotRepository.findSimilarByType(
+                            id,
+                            categoryId,
+                            type,
+                            LotStatus.ACTIVE,
+                            UserStatus.FROZEN,
+                            PageRequest.of(0, remaining)
+                    )
+            );
+        }
+
+        return similarLots;
+    }
+
+    @Transactional(readOnly = true)
+    @Override
     public Lot getById(long id) throws LotNotFoundException {
         return lotRepository.findById(id)
                 .orElseThrow(() -> new LotNotFoundException("Лот не найден"));

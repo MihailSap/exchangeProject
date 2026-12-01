@@ -170,5 +170,67 @@ public interface LotRepository extends JpaRepository<Lot, Long> {
             Pageable pageable
     );
 
+    @Query("""
+        SELECT l
+        FROM Lot l
+        JOIN l.user u
+        WHERE l.id <> :lotId
+          AND l.category.id = :categoryId
+          AND l.type = :type
+          AND l.status = :activeStatus
+          AND u.status <> :frozenStatus
+        ORDER BY l.createdAt DESC, l.id DESC
+        """)
+    List<Lot> findSimilarByCategoryAndType(
+            @Param("lotId") Long lotId,
+            @Param("categoryId") Long categoryId,
+            @Param("type") LotType type,
+            @Param("activeStatus") LotStatus activeStatus,
+            @Param("frozenStatus") UserStatus frozenStatus,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT l
+        FROM Lot l
+        JOIN l.user u
+        WHERE l.id <> :lotId
+          AND l.category.id = :categoryId
+          AND l.type <> :type
+          AND l.status = :activeStatus
+          AND u.status <> :frozenStatus
+        ORDER BY l.createdAt DESC, l.id DESC
+        """)
+    List<Lot> findSimilarByCategory(
+            @Param("lotId") Long lotId,
+            @Param("categoryId") Long categoryId,
+            @Param("type") LotType type,
+            @Param("activeStatus") LotStatus activeStatus,
+            @Param("frozenStatus") UserStatus frozenStatus,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT l
+        FROM Lot l
+        JOIN l.user u
+        WHERE l.id <> :lotId
+          AND l.category.id <> :categoryId
+          AND l.type = :type
+          AND l.status = :activeStatus
+          AND u.status <> :frozenStatus
+        ORDER BY l.createdAt DESC, l.id DESC
+        """)
+    List<Lot> findSimilarByType(
+            @Param("lotId") Long lotId,
+            @Param("categoryId") Long categoryId,
+            @Param("type") LotType type,
+            @Param("activeStatus") LotStatus activeStatus,
+            @Param("frozenStatus") UserStatus frozenStatus,
+            Pageable pageable
+    );
+
+
+
     Page<Lot> findAllByStatus(LotStatus status, Pageable pageable);
 }

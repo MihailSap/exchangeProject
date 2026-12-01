@@ -34,10 +34,7 @@ import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.service.*;
 
 import java.math.BigDecimal;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
+import java.util.*;
 
 @Tag(name = "Лоты")
 @RestController
@@ -95,6 +92,22 @@ public class LotController {
         ReviewStatistics ownerReviewStatistics = reviewService.getReviewStatistics(lotOwner.getId());
         LotResponse lotResponse = lotMapper.mapToLotResponse(lot, ownerReviewStatistics);
         return new BaseResponse<>(lotResponse);
+    }
+
+    @Operation(description = "Получение похожих лотов")
+    @GetMapping("/{id}/similar")
+    public BaseResponse<List<LotResponse>> getSimilar(@PathVariable("id") Long id) throws LotNotFoundException {
+        Lot lot = lotService.getById(id);
+        List<Lot> similar = lotService.getSimilar(lot);
+
+        List<LotResponse> lotResponses = new ArrayList<>();
+        for(Lot similarLot : similar){
+            ReviewStatistics ownerReviewStatistics = reviewService.getReviewStatistics(similarLot.getUser().getId());
+            LotResponse lotResponse = lotMapper.mapToLotResponse(similarLot, ownerReviewStatistics);
+            lotResponses.add(lotResponse);
+        }
+
+        return new BaseResponse<>(lotResponses);
     }
 
     @Operation(description = "Список или поиск лотов")

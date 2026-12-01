@@ -13,4 +13,5 @@ public interface PathsConstants {
     String OFFERS = "/offers";
     String REVIEWS = "/reviews";
     String NOTIFICATIONS = "/notifications";
+    String COMPLAINTS = "/complaints";
 }

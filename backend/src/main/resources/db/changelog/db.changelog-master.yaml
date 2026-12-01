@@ -33,3 +33,7 @@ databaseChangeLog:
       file: db/changelog/changeset/016-create-notifications-settings.yml
   - include:
       file: db/changelog/changeset/017-add-default-notification-settings.yml
+  - include:
+      file: db/changelog/changeset/018-create-complaints.yml
+  - include:
+      file: db/changelog/changeset/019-create-complaint-attachments.yml

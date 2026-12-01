@@ -1,0 +1,30 @@
+databaseChangeLog:
+  - changeSet:
+      id: create-complaint-attachments
+      author: exchange-project
+      changes:
+        - createTable:
+            tableName: complaint_attachments
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_complaint_attachments
+                    nullable: false
+              - column:
+                  name: complaint_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: url
+                  type: TEXT
+        - addForeignKeyConstraint:
+            baseTableName: complaint_attachments
+            baseColumnNames: complaint_id
+            constraintName: fk_complaint_attachments_complaint
+            referencedTableName: complaints
+            referencedColumnNames: id

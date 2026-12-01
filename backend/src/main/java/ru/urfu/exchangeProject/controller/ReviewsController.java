@@ -9,9 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import ru.urfu.exchangeProject.PathsConstants;
 import ru.urfu.exchangeProject.dto.BaseResponse;
 import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
-import ru.urfu.exchangeProject.dto.review.ReviewCreateRequest;
-import ru.urfu.exchangeProject.dto.review.ReviewResponse;
-import ru.urfu.exchangeProject.dto.review.ReviewUpdateRequest;
+import ru.urfu.exchangeProject.dto.review.*;
 import ru.urfu.exchangeProject.exception.customEx.news.AccountFrozenException;
 import ru.urfu.exchangeProject.exception.customEx.news.EmailNotConfirmedException;
 import ru.urfu.exchangeProject.exception.globalEx.ConflictException;
@@ -20,10 +18,12 @@ import ru.urfu.exchangeProject.mapper.ReviewMapper;
 import ru.urfu.exchangeProject.model.offer.Offer;
 import ru.urfu.exchangeProject.model.offer.OfferStatus;
 import ru.urfu.exchangeProject.model.review.Review;
+import ru.urfu.exchangeProject.model.review.ReviewComment;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.service.AuthService;
 import ru.urfu.exchangeProject.service.OfferService;
+import ru.urfu.exchangeProject.service.ReviewCommentService;
 import ru.urfu.exchangeProject.service.ReviewService;
 
 import java.time.Instant;
@@ -38,18 +38,21 @@ public class ReviewsController {
     private final OfferService offerService;
     private final ReviewService reviewService;
     private final ReviewMapper reviewMapper;
+    private final ReviewCommentService reviewCommentService;
 
     @Autowired
     public ReviewsController(
             AuthService authService,
             OfferService offerService,
             ReviewService reviewService,
-            ReviewMapper reviewMapper
+            ReviewMapper reviewMapper,
+            ReviewCommentService reviewCommentService
     ) {
         this.authService = authService;
         this.offerService = offerService;
         this.reviewService = reviewService;
         this.reviewMapper = reviewMapper;
+        this.reviewCommentService = reviewCommentService;
     }
 
     @Operation(description = "Создание отзыва")
@@ -117,6 +120,26 @@ public class ReviewsController {
         reviewService.delete(review);
         ReviewResponse reviewResponse = reviewMapper.mapToReviewResponse(review);
         return new BaseResponse<>(reviewResponse);
+    }
+
+    @Operation(description = "Создание комментария к отзыву")
+    @PostMapping("/{id}/comments")
+    public BaseResponse<ReviewCommentResponse> createComment(@PathVariable("id") Long id,
+            @Valid @RequestBody ReviewCommentCreateRequest request){
+        User authenticatedUser = authService.getAuthenticatedUser();
+        if(authenticatedUser.getStatus() == UserStatus.FROZEN){
+            throw new AccountFrozenException(authenticatedUser.getFrozenReason());
+        }
+
+        Review review = reviewService.getById(id);
+        if(!authenticatedUser.equals(review.getOffer().getRecipient())) {
+            throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
+        }
+
+        ReviewComment reviewComment = reviewCommentService.createComment(
+                authenticatedUser, review, request.text());
+        ReviewCommentResponse response = reviewMapper.mapToReviewCommentResponse(reviewComment);
+        return new BaseResponse<>(response);
     }
 
     private void validateAccess(User authenticatedUser, Review review){

@@ -1,0 +1,44 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20
+      author: SapeginMihail
+      changes:
+        - createTable:
+            tableName: review_comments
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_review_comments
+                    nullable: false
+              - column:
+                  name: review_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: author_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: text
+                  type: TEXT
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+        - addForeignKeyConstraint:
+            baseTableName: review_comments
+            baseColumnNames: review_id
+            referencedTableName: reviews
+            referencedColumnNames: id
+            constraintName: fk_review_comments_review
+        - addForeignKeyConstraint:
+            baseTableName: review_comments
+            baseColumnNames: author_id
+            referencedTableName: users
+            referencedColumnNames: id
+            constraintName: fk_review_comments_author

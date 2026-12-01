@@ -7,6 +7,8 @@ import ru.urfu.exchangeProject.model.offer.Offer;
 import ru.urfu.exchangeProject.model.user.User;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "reviews")
@@ -24,6 +26,13 @@ public class Review extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "offer_id", nullable = false)
     private Offer offer;
+    @OneToMany(
+            mappedBy = "review",
+            fetch = FetchType.LAZY,
+            cascade = CascadeType.REMOVE,
+            orphanRemoval = true
+    )
+    private List<ReviewComment> comments = new ArrayList<>();
     private Short rating;
     private String text;
     private Instant createdAt;
@@ -100,5 +109,13 @@ public class Review extends BaseEntity {
 
     public void setLockedAt(Instant lockedAt) {
         this.lockedAt = lockedAt;
+    }
+
+    public List<ReviewComment> getComments() {
+        return comments;
+    }
+
+    public void setComments(List<ReviewComment> comments) {
+        this.comments = comments;
     }
 }

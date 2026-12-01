@@ -37,3 +37,5 @@ databaseChangeLog:
       file: db/changelog/changeset/018-create-complaints.yml
   - include:
       file: db/changelog/changeset/019-create-complaint-attachments.yml
+  - include:
+      file: db/changelog/changeset/020-create-review-comment.yml

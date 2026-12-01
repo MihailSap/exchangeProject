@@ -1,8 +1,10 @@
 package ru.urfu.exchangeProject.mapper;
 
 import org.springframework.stereotype.Component;
+import ru.urfu.exchangeProject.dto.review.ReviewCommentResponse;
 import ru.urfu.exchangeProject.dto.review.ReviewResponse;
 import ru.urfu.exchangeProject.model.review.Review;
+import ru.urfu.exchangeProject.model.review.ReviewComment;
 
 @Component
 public class ReviewMapper {
@@ -19,6 +21,16 @@ public class ReviewMapper {
                 review.getCreatedAt(),
                 review.getUpdatedAt(),
                 review.getLockedAt()
+        );
+    }
+
+    public ReviewCommentResponse mapToReviewCommentResponse(ReviewComment reviewComment){
+        return new ReviewCommentResponse(
+                reviewComment.getId(),
+                reviewComment.getAuthor().getId(),
+                reviewComment.getReview().getId(),
+                reviewComment.getText(),
+                reviewComment.getCreatedAt()
         );
     }
 }

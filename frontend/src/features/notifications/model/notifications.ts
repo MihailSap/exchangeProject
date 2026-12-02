@@ -1,3 +1,4 @@
+import { dataSources } from "@/src/shared/config/data-sources";
 import { isRecord } from "@/src/shared/lib/validation";
 
 export const NOTIFICATION_TYPES = [
@@ -36,6 +37,18 @@ export type NotificationItem = NotificationEvent & {
   count: number;
   acknowledged: boolean;
 };
+export type ServerNotification = {
+  id: string;
+  serverId: number;
+  type: string | null;
+  createdAt: string;
+  unread: boolean;
+  title: string;
+  text: string;
+  href: string | null;
+};
+export type DisplayNotification = NotificationItem | ServerNotification;
+
 export const DEFAULT_SETTINGS: NotificationSettings = {
   offers: true,
   messages: true,
@@ -125,10 +138,12 @@ export function mergeNotification(
     ...retained.filter((item) => item !== previous),
   ]);
 }
-export function notificationText(item: NotificationEvent & { count?: number }): {
+export function notificationText(item: (NotificationEvent & { count?: number }) | ServerNotification): {
   title: string;
   text: string;
 } {
+  if ("serverId" in item) return { title: item.title, text: item.text };
+
   const lot = item.lotTitle ? `«${item.lotTitle}»` : "";
   const reason = item.reason || "Причина не указана";
   const texts: Record<NotificationType, [string, string]> = {
@@ -170,14 +185,27 @@ export function notificationText(item: NotificationEvent & { count?: number }): 
 
   return { title, text };
 }
-export function notificationHref(item: NotificationEvent): string {
+export function notificationHref(item: NotificationEvent | ServerNotification): string {
+  if ("serverId" in item) {
+    const link = item.href;
+    if (!link || link.includes("\\") || /\s/.test(link)) return "/profile";
+
+    if (/^\/(?:lots|users)\/[1-9]\d*$/.test(link) || link === "/profile") return link;
+
+    if (dataSources.reviews === "api" && /^\/profile\?section=reviews(?:#review-[1-9]\d*)?$/.test(link)) return link;
+
+    if (dataSources.offers === "api" && /^\/offers(?:\/[1-9]\d*(?:\/(?:success|closed))?)?$/.test(link)) return link;
+
+    return "/profile";
+  }
+
   if (item.type === "CHAT_MESSAGE" && item.chatId) return `/chats/${item.chatId}`;
 
   if (["NEW_OFFER", "OFFER_ACCEPTED", "OFFER_DECLINED"].includes(item.type) && item.offerId)
     return `/offers/${item.offerId}`;
 
   if (item.type === "NEW_REVIEW")
-    return `/profile?section=reviews${item.reviewId ? `#review-${item.reviewId}` : ""}`;
+    return `/profile?section=reviews${item.reviewId && dataSources.reviews === "mock" ? `#review-${item.reviewId}` : ""}`;
 
   if (item.lotPath) return item.lotPath;
 

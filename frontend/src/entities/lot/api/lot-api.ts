@@ -33,14 +33,15 @@ function parseLot(value: unknown): Lot {
   return { ...value.data, source: "server" };
 }
 
-export async function getLot(id: number): Promise<Lot> {
+export async function getLot(id: number, { fresh = false }: { fresh?: boolean } = {}): Promise<Lot> {
   const key = `${readTokens()?.refreshToken ?? "guest"}:${id}`;
   const saved = cache.get(key);
-  if (saved && saved.expires > Date.now()) return saved.lot;
+  if (!fresh && saved && saved.expires > Date.now()) return saved.lot;
 
   const lot = parseLot(
     await apiRequest(`/lots/${id}`, {
       authenticated: true,
+      cache: fresh ? "no-store" : undefined,
       fallbackMessage: "Не удалось загрузить лот",
     }),
   );

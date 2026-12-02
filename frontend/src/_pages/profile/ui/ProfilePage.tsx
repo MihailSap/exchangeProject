@@ -9,6 +9,7 @@ import { CompletedPanel } from "./CompletedPanel";
 import { LotCard } from "./LotCard";
 import styles from "./ProfilePage.module.scss";
 import { ReviewsPanel } from "./ReviewsPanel";
+import { ServerReviewsPanel } from "./ServerReviewsPanel";
 import { DEMO_EXCHANGES, DEMO_REVIEWS, DEMO_SENT_REVIEWS, ratingOf } from "../model/demo-data";
 import { useProfileLots } from "../model/use-profile-lots";
 
@@ -20,14 +21,16 @@ import type { IconName } from "@/src/shared/ui/icon";
 import type { ReactNode } from "react";
 
 import { getLotPath, republishLot } from "@/src/entities/lot";
+import { serverOffers } from "@/src/entities/offer";
 import { getPublicProfile, resendConfirmation } from "@/src/entities/profile";
 import { updateSessionProfile, useSession } from "@/src/entities/session";
 import { HelpDialog } from "@/src/features/help";
 import { DeleteLotDialog as LotDialog } from "@/src/features/lot-management";
 import { useNotifications } from "@/src/features/notifications";
-import { useLocalOfferCounts } from "@/src/features/offer-flow";
+import { useOfferCounts } from "@/src/features/offer-flow";
 import { ProfileSettings } from "@/src/features/profile-settings";
 import { ApiError } from "@/src/shared/api/client";
+import { dataSources } from "@/src/shared/config/data-sources";
 import { Avatar } from "@/src/shared/ui/avatar";
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
 import { Icon } from "@/src/shared/ui/icon";
@@ -43,6 +46,7 @@ type LoadState =
 type Section = "lots" | "reviews" | "settings";
 
 const completedOfferStatuses = ["COMPLETED"] as const;
+const serverReviews = dataSources.reviews === "api";
 
 const FILTERS: { value: ProfileLotFilter; label: string }[] = [
   { value: "all", label: "Все лоты" },
@@ -76,7 +80,7 @@ export function ProfilePage({ userId, notFoundContent }: { userId?: number; notF
         ? "settings"
         : "lots";
 
-  const filters = own ? FILTERS : FILTERS.filter(({ value }) => value === "all" || value === "COMPLETED");
+  const filters = own ? FILTERS : FILTERS.filter(({ value }) => value === "all" || (!serverOffers && value === "COMPLETED"));
   const requestedFilter = search.get("status");
   const filter = filters.find(({ value }) => value === requestedFilter)?.value ?? "all";
 
@@ -206,7 +210,7 @@ export function ProfilePage({ userId, notFoundContent }: { userId?: number; notF
   }));
 
   const exchanges = DEMO_EXCHANGES;
-  const completedCount = useLocalOfferCounts(own ? viewerId : undefined)?.completed;
+  const completedCount = useOfferCounts(own ? viewerId : undefined, true)?.completed;
   const count = (status: ProfileLotFilter) =>
     status === "COMPLETED" ? (own ? completedCount ?? "—" : exchanges.length) : lotList.counts[status] ?? "—";
 
@@ -326,7 +330,7 @@ export function ProfilePage({ userId, notFoundContent }: { userId?: number; notF
               )}
               {!own && (
                 <div className={styles.publicInfo}>
-                  <Stars value={ratingOf(reviews)} />
+                  <Stars value={serverReviews ? profile.review_statistics?.rating ?? null : ratingOf(reviews)} />
                   {profile.contacts && <p>{profile.contacts}</p>}
                 </div>
               )}
@@ -369,7 +373,9 @@ export function ProfilePage({ userId, notFoundContent }: { userId?: number; notF
               {section === "settings" && own && user ? (
                 <ProfileSettings key={user.id} user={user} onSaved={setUser} />
               ) : section === "reviews" ? (
-                <ReviewsPanel key={profile.id} reviews={reviews} sentReviews={sentReviews} />
+                serverReviews
+                  ? <ServerReviewsPanel key={`${viewerId}:${profile.id}`} profile={profile} viewerId={viewerId} ready={ready} />
+                  : <ReviewsPanel key={profile.id} reviews={reviews} sentReviews={sentReviews} />
               ) : (
                 <>
                   <div className={styles.contentHeading}>
@@ -419,12 +425,12 @@ export function ProfilePage({ userId, notFoundContent }: { userId?: number; notF
                             },
                           ]
                           : []),
-                        {
+                        ...(own || !serverOffers ? [{
                           label: "Завершённые обмены",
                           status: "COMPLETED",
                           icon: "completed",
                           value: count("COMPLETED"),
-                        },
+                        }] : []),
                       ] as { label: string; status: ProfileLotFilter; icon: string; value: number | string }[]
                     ).map((item) => (
                       <button
@@ -492,7 +498,7 @@ export function ProfilePage({ userId, notFoundContent }: { userId?: number; notF
                       <Loading label="Загружаем лоты…" />
                     </div>
                   ) : !lotList.error ? (
-                    <div className={own && filter !== "all" ? `${styles.empty} ${styles.emptyStatus}` : styles.empty}>
+                    <div className={own ? `${styles.empty} ${styles.emptyStatus}` : styles.empty}>
                       <h3>{filter === "all" ? own ? "У вас пока нет лотов" : "У пользователя пока нет лотов" : "Нет лотов с выбранным статусом"}</h3>
                       {filter === "all" && own && canManage ? (
                         <Link className={styles.newLot} href="/lots/new">Разместить лот</Link>

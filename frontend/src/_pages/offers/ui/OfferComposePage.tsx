@@ -8,12 +8,15 @@ import { ExchangeLots, ExchangePrice, ExchangeTotal } from "./ExchangeLots";
 import { OfferLotPicker } from "./OfferLotPicker";
 import styles from "./Offers.module.scss";
 import { OfferShell } from "./OfferShell";
+import { offerLotFromEntity } from "../model/offer-lot";
 
+import type { Lot } from "@/src/entities/lot";
 import type { FormEvent } from "react";
 
 import { getLot } from "@/src/entities/lot";
 import { CatalogLotCard } from "@/src/entities/lot/ui";
-import { createLocalOffer, localOfferPath, previewLot, previewPartner } from "@/src/entities/offer";
+import { configuredOfferPath, createLocalOffer, createOffer, previewLot, previewPartner, serverOffers } from "@/src/entities/offer";
+import { readSession } from "@/src/entities/session";
 import { useOfferFeedback } from "@/src/features/offer-flow";
 import { ApiError } from "@/src/shared/api/client";
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
@@ -29,10 +32,10 @@ function Composer({ lotId, viewerId }: { lotId: number; viewerId: number }) {
   const router = useRouter();
   const report = useOfferFeedback();
   const { notify } = useToast();
-  const [ownerId, setOwnerId] = useState<number>();
+  const [target, setTarget] = useState<Lot>();
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
-  const [selected, setSelected] = useState<number[]>([]);
+  const [selected, setSelected] = useState<Lot[]>([]);
   const [picking, setPicking] = useState(false);
   const [message, setMessage] = useState("");
   const [touched, setTouched] = useState(false);
@@ -44,7 +47,7 @@ function Composer({ lotId, viewerId }: { lotId: number; viewerId: number }) {
       if (!active) return;
 
       if (lot.owner.id === viewerId || lot.status !== "ACTIVE") router.replace("/");
-      else setOwnerId(lot.owner.id);
+      else setTarget(lot);
     }).catch((cause: unknown) => {
       if (!active) return;
 
@@ -61,28 +64,35 @@ function Composer({ lotId, viewerId }: { lotId: number; viewerId: number }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!ownerId || busy || !selected.length || messageError) return;
+    if (!target || busy || !selected.length || messageError || readSession()?.user.id !== viewerId) return;
 
     setBusy(true);
     try {
-      const offer = await createLocalOffer(viewerId, ownerId, lotId, selected, message.trim());
+      const ids = selected.map(({ id }) => id);
+      const offer = serverOffers
+        ? await createOffer(lotId, ids, message.trim())
+        : await createLocalOffer(viewerId, target.owner.id, lotId, ids, message.trim());
+
+      if (readSession()?.user.id !== viewerId) return;
+
       notify({ kind: "success", title: "Предложение отправлено" });
-      router.push(localOfferPath(offer.id, offer.status));
+      router.push(configuredOfferPath(offer.id, offer.status));
     } catch (cause: unknown) {
-      report(cause, "Не удалось отправить предложение.");
+      if (readSession()?.user.id === viewerId) report(cause, "Не удалось отправить предложение.");
+
       setBusy(false);
     }
   }
 
-  const lot = previewLot(lotId, true);
-  const lots = selected.map((id) => previewLot(id));
+  const lot = serverOffers ? target && offerLotFromEntity(target) : previewLot(lotId, true);
+  const lots = selected.map((lot) => serverOffers ? offerLotFromEntity(lot) : previewLot(lot.id));
 
   return (
     <>
-      <Breadcrumbs items={[{ label: "Каталог", href: "/catalog" }, { label: lot.title, href: `/lots/${lotId}` }, { label: "Предложить обмен" }]} />
+      <Breadcrumbs items={[{ label: "Каталог", href: "/catalog" }, { label: lot?.title ?? "Лот", href: `/lots/${lotId}` }, { label: "Предложить обмен" }]} />
       <h1 className={styles.title}>Предложите свои лоты</h1>
       <p className={styles.intro}>Выберите, что готовы передать взамен.</p>
-      {!ownerId ? error ? (
+      {!target || !lot ? error ? (
         <div className={styles.empty} role="status">
           <p>{error}</p>
           <button
@@ -109,7 +119,7 @@ function Composer({ lotId, viewerId }: { lotId: number; viewerId: number }) {
                 lots={lots}
                 lotHref={(id) => `/lots/${id}`}
                 onRemove={busy ? undefined : (id) =>
-                  setSelected((previous) => previous.filter((value) => String(value) !== id))
+                  setSelected((previous) => previous.filter((value) => String(value.id) !== id))
                 }
               />
               <button className={styles.secondary} type="button" disabled={busy} onClick={() => setPicking(true)}>
@@ -138,7 +148,7 @@ function Composer({ lotId, viewerId }: { lotId: number; viewerId: number }) {
             <h2>Вы получаете</h2>
             <p className={styles.caption}>Один лот в обмен на ваш набор</p>
             <CatalogLotCard item={lot} exchange eager href={`/lots/${lotId}`} />
-            <OfferPartner partner={previewPartner(ownerId)} href={`/users/${ownerId}`} />
+            <OfferPartner partner={serverOffers ? { name: target.owner.name, tone: "blue" } : previewPartner(target.owner.id)} href={`/users/${target.owner.id}`} />
             {lots.length > 0 && <ExchangePrice offered={lots} target={lot} />}
             <button type="submit" className={styles.primary} disabled={!lots.length || busy || Boolean(messageError)}>
               {busy ? "Отправляем…" : "Предложить"}
@@ -154,10 +164,10 @@ function Composer({ lotId, viewerId }: { lotId: number; viewerId: number }) {
       {picking && (
         <OfferLotPicker
           viewerId={viewerId}
-          chosen={selected}
+          chosen={selected.map(({ id }) => id)}
           onClose={() => setPicking(false)}
-          onSelect={(id) => {
-            setSelected((previous) => previous.includes(id) ? previous : [...previous, id]);
+          onSelect={(lot) => {
+            setSelected((previous) => previous.some(({ id }) => id === lot.id) ? previous : [...previous, lot]);
             setPicking(false);
           }}
         />

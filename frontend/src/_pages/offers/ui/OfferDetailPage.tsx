@@ -5,18 +5,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { ExchangeLots, ExchangePrice, ExchangeTotal } from "./ExchangeLots";
+import { OfferLotSections } from "./OfferLotSections";
 import { OfferReview } from "./OfferReview";
 import styles from "./Offers.module.scss";
 import { OfferShell } from "./OfferShell";
+import { ServerOfferDetails } from "./ServerOfferDetails";
 
 import type { LocalOffer, OfferAction } from "@/src/entities/offer";
 import type { AuthUser } from "@/src/entities/session";
 
 import { CatalogLotCard } from "@/src/entities/lot/ui";
-import { changeLocalOffer, exampleMessage, getLocalOffer, localOfferPath, offerReferenceLinks, offerStage, previewOffer } from "@/src/entities/offer";
+import { changeLocalOffer, exampleMessage, getLocalOffer, localOfferPath, offerReferenceLinks, offerStage, previewOffer, serverOffers } from "@/src/entities/offer";
 import { useOfferFeedback } from "@/src/features/offer-flow";
 import { ApiError } from "@/src/shared/api/client";
+import { dataSources } from "@/src/shared/config/data-sources";
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
 import { Icon } from "@/src/shared/ui/icon";
 import { Loading } from "@/src/shared/ui/loading";
@@ -61,6 +63,7 @@ function Details({ id, user, stage }: { id: number; user: AuthUser; stage: Stage
     };
   }, [id, user.id, stage, attempt, router, report]);
 
+  const canReview = dataSources.reviews === "mock";
   const canAct = user.status === "ACTIVE" && Boolean(user.emailConfirmed);
 
   function refresh() {
@@ -137,50 +140,32 @@ function Details({ id, user, stage }: { id: number; user: AuthUser; stage: Stage
         )}
       </div>
       {pending ? (
-        <div className={styles.composition}>
-          <section className={styles.panel}>
-            <div className={styles.sectionHead}>
-              <h2>{preview.incoming ? "Вам предлагают" : "Вы отдаёте"}</h2>
-              <span className={styles.pill}>Лотов: {preview.bundle.length}</span>
-            </div>
-            {preview.incoming && <OfferPartner partner={preview.partner} href={links.partner} />}
-            <ExchangeLots lots={preview.bundle} lotHref={links.lot} />
-            {preview.bundle.length > 0 && <ExchangeTotal lots={preview.bundle} />}
-            {offer.hasMessage && (
-              <div className={styles.message}>
-                <small>{preview.incoming ? "Комментарий к предложению" : "Ваш комментарий"}</small>
-                <p>«{offer.message ?? exampleMessage}»</p>
-              </div>
-            )}
-            {preview.incoming && (
-              <button className={styles.secondary} type="button">
-                Написать покупателю
+        <OfferLotSections
+          incoming={preview.incoming}
+          offeredLabel={preview.incoming ? "Вам предлагают" : "Вы отдаёте"}
+          offered={preview.bundle}
+          target={preview.target}
+          lotHref={links.lot}
+          partner={<OfferPartner partner={preview.partner} href={links.partner} />}
+          message={offer.hasMessage ? offer.message ?? exampleMessage : undefined}
+          contact={preview.incoming && (
+            <button className={styles.secondary} type="button">Написать покупателю</button>
+          )}
+          actions={canAct && (preview.incoming ? (
+            <>
+              <button type="button" className={styles.primary} disabled={Boolean(action)} onClick={() => void submit("accept")}>
+                {action === "accept" ? "Принимаем…" : "Принять"}
               </button>
-            )}
-          </section>
-          <aside className={styles.panel}>
-            <h2>{preview.incoming ? "Вы отдаёте" : "Вы получаете"}</h2>
-            <p className={styles.caption}>{preview.incoming ? "Ваш лот в этом обмене" : "Лот в обмен на ваш набор"}</p>
-            <CatalogLotCard item={preview.target} exchange eager href={links.lot(preview.target.id)} />
-            {!preview.incoming && <OfferPartner partner={preview.partner} href={links.partner} />}
-            {preview.bundle.length > 0 && <ExchangePrice offered={preview.bundle} target={preview.target} />}
-            {canAct && preview.incoming && (
-              <>
-                <button type="button" className={styles.primary} disabled={Boolean(action)} onClick={() => void submit("accept")}>
-                  {action === "accept" ? "Принимаем…" : "Принять"}
-                </button>
-                <button type="button" className={styles.danger} disabled={Boolean(action)} onClick={() => void submit("reject")}>
-                  {action === "reject" ? "Отклоняем…" : "Отклонить"}
-                </button>
-              </>
-            )}
-            {canAct && !preview.incoming && (
-              <button type="button" className={styles.danger} disabled={Boolean(action)} onClick={() => void submit("cancel")}>
-                {action === "cancel" ? "Отменяем…" : "Отменить"}
+              <button type="button" className={styles.danger} disabled={Boolean(action)} onClick={() => void submit("reject")}>
+                {action === "reject" ? "Отклоняем…" : "Отклонить"}
               </button>
-            )}
-          </aside>
-        </div>
+            </>
+          ) : (
+            <button type="button" className={styles.danger} disabled={Boolean(action)} onClick={() => void submit("cancel")}>
+              {action === "cancel" ? "Отменяем…" : "Отменить"}
+            </button>
+          ))}
+        />
       ) : (
         <>
           <section className={`${styles.banner} ${closed ? styles.closed : ""}`}>
@@ -193,13 +178,13 @@ function Details({ id, user, stage }: { id: number; user: AuthUser; stage: Stage
                 ? "Обе стороны подтвердили обмен" : "Вы договорились об обмене"}
               </strong>
               <p>{closed ? "Передачи лотов по этому предложению не будет." : completed
-                ? "Вы можете поделиться впечатлениями об обмене." : half
+                ? canReview ? "Вы можете поделиться впечатлениями об обмене." : "Обмен подтверждён обеими сторонами." : half
                   ? "Подтверждение одной стороны получено." : "Подтвердите обмен после встречи."}
               </p>
             </div>
           </section>
           <div className={styles.outcome}>
-            {completed && canAct ? <OfferReview offerId={id} viewerId={user.id} alreadyReviewed={Boolean(offer.review)} partner={preview.partner} partnerHref={links.partner} /> : (
+            {completed && canAct && canReview ? <OfferReview offerId={id} viewerId={user.id} alreadyReviewed={Boolean(offer.review)} partner={preview.partner} partnerHref={links.partner} /> : (
               <section className={styles.panel}>
                 <h2>{closed ? "Участник предложения" : completed ? "Участник обмена" : "Подтверждение обмена"}</h2>
                 <div className={styles.partnerPanel}>
@@ -243,5 +228,7 @@ function Details({ id, user, stage }: { id: number; user: AuthUser; stage: Stage
 }
 
 export function OfferDetailPage({ id, stage }: { id: number; stage: Stage }) {
-  return <OfferShell>{(user) => <Details key={`${user.id}:${id}:${stage}`} id={id} stage={stage} user={user} />}</OfferShell>;
+  const Content = serverOffers ? ServerOfferDetails : Details;
+
+  return <OfferShell>{(user) => <Content key={`${user.id}:${id}:${stage}`} id={id} stage={stage} user={user} />}</OfferShell>;
 }

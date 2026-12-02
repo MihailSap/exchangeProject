@@ -3,17 +3,31 @@ import { getLotList } from "./lot-list-api";
 import type { LotListRequest } from "./lot-list-api";
 import type { CatalogItem } from "../model/discovery";
 
-export type CatalogRequest = Omit<LotListRequest, "statuses" | "by_user"> & {
+import { ApiError } from "@/src/shared/api/client";
+import { readStoredSession } from "@/src/shared/lib/session-storage";
+import { isRecord } from "@/src/shared/lib/validation";
+
+export type CatalogRequest = Omit<LotListRequest, "statuses" | "by_user" | "is_mine"> & {
   sort: NonNullable<LotListRequest["sort"]>;
 };
 
 export async function getCatalogPage(request: CatalogRequest, viewerId?: number) {
-  const { lots, total } = await getLotList({ ...request, statuses: ["ACTIVE"] });
+  if (viewerId !== undefined) {
+    const session = readStoredSession();
+    if (!isRecord(session) || !isRecord(session.user) || session.user.id !== viewerId)
+      throw new ApiError("Сессия изменилась. Обновите каталог.", 401);
+  }
+
+  const { lots, total } = await getLotList({
+    ...request,
+    statuses: ["ACTIVE"],
+    is_mine: viewerId === undefined ? undefined : false,
+  }, viewerId);
 
   return {
     total,
     hasMore: lots.length > 0 && request.page * request.per_page < total,
-    items: lots.filter((lot) => lot.owner.id !== viewerId).map((lot): CatalogItem => ({
+    items: lots.map((lot): CatalogItem => ({
       id: String(lot.id),
       title: lot.title,
       description: lot.description,

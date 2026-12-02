@@ -6,3 +6,5 @@ export type { Offer, OfferAction, OfferDirection, OfferStatus } from "./model/of
 export { changeLocalOffer, createLocalOffer, getLocalOffer, getLocalOfferCounts, getLocalOfferPage, submitLocalOfferReview } from "./api/local-offer-api";
 export type { LocalOffer } from "./api/local-offer-api";
 export { localOfferPath, offerReferenceLinks, readLocalOfferId } from "./model/offer";
+export { configuredOfferPath, loadOfferPage, readOfferRouteId, serverOffers } from "./api/offer-source";
+export type { OfferReference, ServerOffer } from "./model/offer";

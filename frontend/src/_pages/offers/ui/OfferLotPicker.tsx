@@ -3,9 +3,12 @@
 import { useEffect, useState } from "react";
 
 import styles from "./Offers.module.scss";
+import { offerLotFromEntity } from "../model/offer-lot";
+
+import type { Lot } from "@/src/entities/lot";
 
 import { getLotList } from "@/src/entities/lot";
-import { previewLot } from "@/src/entities/offer";
+import { previewLot, serverOffers } from "@/src/entities/offer";
 import { useOfferFeedback } from "@/src/features/offer-flow";
 import { AssetImage } from "@/src/shared/ui/asset-image";
 import { Icon } from "@/src/shared/ui/icon";
@@ -17,13 +20,13 @@ const perPage = 12;
 export function OfferLotPicker({ viewerId, chosen, onSelect, onClose }: {
   viewerId: number;
   chosen: number[];
-  onSelect: (id: number) => void;
+  onSelect: (lot: Lot) => void;
   onClose: () => void;
 }) {
   const report = useOfferFeedback();
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
-  const [state, setState] = useState({ ids: [] as number[], hasMore: false, loading: true, error: "" });
+  const [state, setState] = useState({ lots: [] as Lot[], hasMore: false, loading: true, error: "" });
 
   useEffect(() => {
     let active = true;
@@ -31,7 +34,7 @@ export function OfferLotPicker({ viewerId, chosen, onSelect, onClose }: {
       if (!active) return;
 
       setState((previous) => ({
-        ids: [...new Set([...previous.ids, ...lots.map(({ id }) => id)])],
+        lots: [...new Map([...previous.lots, ...lots].map((lot) => [lot.id, lot])).values()],
         hasMore: page * perPage < total,
         loading: false,
         error: "",
@@ -48,18 +51,18 @@ export function OfferLotPicker({ viewerId, chosen, onSelect, onClose }: {
     };
   }, [viewerId, page, retry, report]);
 
-  const available = state.ids.filter((id) => !chosen.includes(id));
+  const available = state.lots.filter(({ id }) => !chosen.includes(id));
 
   return (
     <Modal title="Выберите свой лот" onClose={onClose}>
       {available.length > 0 && (
         <ul className={styles.picker}>
-          {available.map((id) => {
-            const lot = previewLot(id);
+          {available.map((item) => {
+            const lot = serverOffers ? offerLotFromEntity(item) : previewLot(item.id);
 
             return (
-              <li key={id}>
-                <button type="button" onClick={() => onSelect(id)}>
+              <li key={item.id}>
+                <button type="button" onClick={() => onSelect(item)}>
                   <AssetImage src={lot.image} alt="" width={64} height={48} />
                   <span>
                     <strong>{lot.title}</strong>

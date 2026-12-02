@@ -16,6 +16,19 @@ export type Offer = {
   createdAt?: string;
 };
 
+export type OfferReference = { id: number; label: string };
+export type ServerOffer = Offer & {
+  server: {
+    initiator: OfferReference;
+    recipient: OfferReference;
+    target: OfferReference;
+    offered: OfferReference[];
+    message: string | null;
+    initiatorCompleted: boolean;
+    recipientCompleted: boolean;
+  };
+};
+
 export function offerDirection(offer: Offer, userId: number): OfferDirection | null {
   if (offer.initiatorId === userId) return "OUTGOING";
 

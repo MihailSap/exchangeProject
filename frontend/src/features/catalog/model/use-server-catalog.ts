@@ -26,8 +26,7 @@ export function useServerCatalog(query: CatalogQuery, size: number | null, enabl
       const items = new Map<string, CatalogItem>();
       let total = 0;
       let hasMore = true;
-      const target = query.page * size;
-      for (let page = 1; hasMore && items.size < target; page++) {
+      for (let page = 1; hasMore && page <= query.page; page++) {
         const result = await getCatalogPage(serverCatalogRequest(query, page, size), viewerId);
 
         if (!active) return;
@@ -37,7 +36,7 @@ export function useServerCatalog(query: CatalogQuery, size: number | null, enabl
         hasMore = result.hasMore;
       }
 
-      setResult({ key, baseKey, page: query.page, items: [...items.values()].slice(0, target), total, hasMore: hasMore || items.size > target });
+      setResult({ key, baseKey, page: query.page, items: [...items.values()], total, hasMore });
     })().catch((error: unknown) => {
       if (!active) return;
 

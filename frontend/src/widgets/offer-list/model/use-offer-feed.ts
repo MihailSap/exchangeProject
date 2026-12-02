@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 
-import type { Offer, OfferDirection, OfferStatus } from "@/src/entities/offer";
+import type { Offer, OfferDirection, OfferStatus, ServerOffer } from "@/src/entities/offer";
 
-import { getLocalOfferPage, offerDirection } from "@/src/entities/offer";
+import { loadOfferPage, offerDirection } from "@/src/entities/offer";
 import { useOfferFeedback } from "@/src/features/offer-flow";
 
-type FeedState = { offers: Offer[]; hasMore: boolean; loading: boolean; error: string | null };
+type FeedState = { offers: (Offer | ServerOffer)[]; hasMore: boolean; loading: boolean; error: string | null };
 
 const initial: FeedState = { offers: [], hasMore: false, loading: true, error: null };
 
@@ -19,7 +19,7 @@ export function useOfferFeed(viewerId: number, statuses: readonly OfferStatus[],
 
   useEffect(() => {
     let active = true;
-    void getLocalOfferPage(viewerId, { statuses, direction }, page).then((data) => {
+    void loadOfferPage(viewerId, { statuses, direction }, page).then((data) => {
       if (!active) return;
 
       setState((previous) => {

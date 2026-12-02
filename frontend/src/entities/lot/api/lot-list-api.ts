@@ -15,6 +15,7 @@ export type LotListRequest = {
   min_cost?: string;
   max_cost?: string;
   by_user?: number;
+  is_mine?: false;
   statuses: readonly [LotStatus, ...LotStatus[]];
   sort?: "date_desc" | "date_asc" | "cost_asc" | "cost_desc" | "rating";
   page: number;
@@ -55,7 +56,8 @@ export function getLotList(
       payload.data.length > request.per_page ||
       new Set(payload.data.map((lot) => lot.id)).size !== payload.data.length ||
       payload.data.some((lot) => !statuses.includes(lot.status) ||
-        (request.by_user !== undefined && lot.owner.id !== request.by_user))
+        (request.by_user !== undefined && lot.owner.id !== request.by_user) ||
+        (request.is_mine === false && lot.owner.id === viewerId))
     ) throw new ApiError("Сервер вернул некорректный список лотов", 502);
 
     return {

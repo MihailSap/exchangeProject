@@ -375,6 +375,8 @@
 .emptyStatus {
   display: grid;
   min-block-size: 7rem;
+  gap: 12px;
+  place-content: center;
   place-items: center;
   text-align: center;
 }

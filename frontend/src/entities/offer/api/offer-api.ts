@@ -1,17 +1,17 @@
 import { acceptedOfferStatuses, archiveOfferStatuses, pendingOfferStatuses } from "../model/offer";
 
-import type { Offer, OfferAction, OfferDirection, OfferStatus } from "../model/offer";
+import type { OfferAction, OfferDirection, OfferReference, OfferStatus, ServerOffer } from "../model/offer";
 
 import { ApiError, apiRequest } from "@/src/shared/api/client";
 import { readTokens } from "@/src/shared/lib/session-storage";
-import { isRecord } from "@/src/shared/lib/validation";
+import { isNonEmptyString, isRecord } from "@/src/shared/lib/validation";
 
 type OfferQuery = {
   statuses: readonly OfferStatus[];
   direction?: OfferDirection;
 };
 
-type OfferPage = { offers: Offer[]; hasMore: boolean };
+type OfferPage = { offers: ServerOffer[]; total: number; hasMore: boolean };
 
 const statuses = new Set<unknown>([...pendingOfferStatuses, ...acceptedOfferStatuses, ...archiveOfferStatuses]);
 const cache = new Map<string, { expires: number; promise: Promise<OfferPage> }>();
@@ -21,33 +21,47 @@ function positiveId(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
-function referenceId(value: unknown): number | null {
-  return isRecord(value) && positiveId(value.id) ? value.id : null;
+function parseReference(value: unknown, key: "name" | "title"): OfferReference {
+  if (!isRecord(value) || !positiveId(value.id) || !isNonEmptyString(value[key]))
+    throw new ApiError("Некорректный ответ о предложении обмена.", 502);
+
+  return { id: value.id, label: value[key] };
 }
 
 function isOfferStatus(value: unknown): value is OfferStatus {
   return statuses.has(value);
 }
 
-function parseOffer(value: unknown): Offer {
+function parseOffer(value: unknown): ServerOffer {
   if (!isRecord(value) || !positiveId(value.id) || !isOfferStatus(value.status) ||
     !Array.isArray(value.offer_lots))
     throw new ApiError("Некорректный ответ о предложении обмена.", 502);
 
-  const initiatorId = referenceId(value.initiator);
-  const recipientId = referenceId(value.recipient);
-  const targetLotId = referenceId(value.target_lot);
-  const offeredLotIds = value.offer_lots.map(referenceId);
-  if (!initiatorId || !recipientId || !targetLotId || !offeredLotIds.every((id) => id !== null))
-    throw new ApiError("Некорректный ответ о предложении обмена.", 502);
+  const initiator = parseReference(value.initiator, "name");
+  const recipient = parseReference(value.recipient, "name");
+  const target = parseReference(value.target_lot, "title");
+  const offered = value.offer_lots.map((lot) => parseReference(lot, "title"));
+  const message = isNonEmptyString(value.message) ? value.message : null;
 
   return {
-    id: value.id, initiatorId, recipientId, targetLotId, offeredLotIds, status: value.status,
-    hasMessage: typeof value.message === "string" && Boolean(value.message.trim()),
+    id: value.id,
+    initiatorId: initiator.id,
+    recipientId: recipient.id,
+    targetLotId: target.id,
+    offeredLotIds: offered.map(({ id }) => id),
+    status: value.status,
+    hasMessage: message !== null,
+    createdAt: typeof value.created_at === "string" && Number.isFinite(Date.parse(value.created_at))
+      ? value.created_at : undefined,
+    server: {
+      initiator, recipient, target, offered, message,
+      initiatorCompleted: value.initiatorCompleted === true,
+      recipientCompleted: value.recipientCompleted === true,
+    },
   };
 }
 
-function offerEnvelope(payload: unknown): Offer {
+function offerEnvelope(payload: unknown): ServerOffer {
   return parseOffer(isRecord(payload) ? payload.data : null);
 }
 
@@ -81,6 +95,7 @@ export function getOfferPage(query: OfferQuery, page: number): Promise<OfferPage
 
     return {
       offers: data.content.map(parseOffer),
+      total: data.totalElements,
       hasMore: page * pageSize < data.totalElements,
     };
   }).catch((error: unknown) => {
@@ -96,7 +111,7 @@ export function getOfferPage(query: OfferQuery, page: number): Promise<OfferPage
   return promise;
 }
 
-export async function getOffer(id: number): Promise<Offer> {
+export async function getOffer(id: number): Promise<ServerOffer> {
   const offer = offerEnvelope(await apiRequest(`/offers/${id}`, {
     authenticated: true,
     cache: "no-store",
@@ -108,7 +123,7 @@ export async function getOffer(id: number): Promise<Offer> {
   return offer;
 }
 
-export async function createOffer(targetLotId: number, offeredLotIds: number[], message: string): Promise<Offer> {
+export async function createOffer(targetLotId: number, offeredLotIds: number[], message: string): Promise<ServerOffer> {
   const payload = await apiRequest("/offers", {
     method: "POST",
     authenticated: true,
@@ -121,7 +136,7 @@ export async function createOffer(targetLotId: number, offeredLotIds: number[], 
   return offerEnvelope(payload);
 }
 
-export async function changeOffer(id: number, action: OfferAction): Promise<Offer> {
+export async function changeOffer(id: number, action: OfferAction): Promise<ServerOffer> {
   const payload = await apiRequest(`/offers/${id}/${action}`, {
     method: "POST",
     authenticated: true,

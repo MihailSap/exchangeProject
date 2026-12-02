@@ -2,9 +2,9 @@ import Link from "next/link";
 
 import styles from "./OfferList.module.scss";
 
-import type { Offer, OfferLotPreview, OfferPartnerPreview, OfferStatus } from "@/src/entities/offer";
+import type { Offer, OfferPartnerPreview, OfferStatus, ServerOffer } from "@/src/entities/offer";
 
-import { localOfferPath, offerReferenceLinks, previewOffer } from "@/src/entities/offer";
+import { offerDirection, offerPath, localOfferPath, offerReferenceLinks, previewOffer } from "@/src/entities/offer";
 import { Icon } from "@/src/shared/ui/icon";
 
 const badges: Record<OfferStatus, { label: string; tone: string }> = {
@@ -19,7 +19,7 @@ const badges: Record<OfferStatus, { label: string; tone: string }> = {
 
 function LotSummary({ title, lots, lotHref, counterpart = false }: {
   title: string;
-  lots: OfferLotPreview[];
+  lots: { id: string; title: string; cost?: number }[];
   counterpart?: boolean;
   lotHref: (id: string) => string;
 }) {
@@ -31,7 +31,7 @@ function LotSummary({ title, lots, lotHref, counterpart = false }: {
           {lots.map((lot) => (
             <li key={lot.id}>
               <Link href={lotHref(lot.id)}>{lot.title}</Link>
-              <b>{lot.cost.toLocaleString("ru-RU")} ₽</b>
+              {lot.cost !== undefined && <b>{lot.cost.toLocaleString("ru-RU")} ₽</b>}
             </li>
           ))}
         </ul>
@@ -41,7 +41,7 @@ function LotSummary({ title, lots, lotHref, counterpart = false }: {
 }
 
 export function OfferPartner({ partner, children, href }: {
-  partner: OfferPartnerPreview;
+  partner: Pick<OfferPartnerPreview, "name" | "tone"> & Partial<Pick<OfferPartnerPreview, "rating" | "reviews">>;
   children?: React.ReactNode;
   href?: string;
 }) {
@@ -50,7 +50,7 @@ export function OfferPartner({ partner, children, href }: {
       <span className={styles.initial} data-tone={partner.tone} aria-hidden="true">{partner.name[0]}</span>
       <div>
         <strong>{partner.name}</strong>
-        <small>★ {partner.rating} · {partner.reviews} отзывов</small>
+        {partner.rating && <small>★ {partner.rating} · {partner.reviews} отзывов</small>}
         {children}
       </div>
     </>
@@ -60,8 +60,17 @@ export function OfferPartner({ partner, children, href }: {
     : <div className={styles.partner}>{content}</div>;
 }
 
-export function OfferCard({ offer, viewerId }: { offer: Offer; viewerId: number }) {
-  const preview = previewOffer(offer, viewerId);
+export function OfferCard({ offer, viewerId }: { offer: Offer | ServerOffer; viewerId: number }) {
+  const incoming = offerDirection(offer, viewerId) === "INCOMING";
+  const href = "server" in offer ? offerPath(offer.id, offer.status) : localOfferPath(offer.id, offer.status);
+  const preview = "server" in offer ? {
+    incoming,
+    partner: { name: (incoming ? offer.server.initiator : offer.server.recipient).label, tone: "blue" },
+    mine: (incoming ? [offer.server.target] : offer.server.offered).map(({ id, label }) => ({ id: String(id), title: label })),
+    theirs: (incoming ? offer.server.offered : [offer.server.target]).map(({ id, label }) => ({ id: String(id), title: label })),
+    date: offer.createdAt,
+  } : previewOffer(offer, viewerId);
+
   const badge = badges[offer.status];
   const links = offerReferenceLinks(offer, viewerId);
 
@@ -69,9 +78,11 @@ export function OfferCard({ offer, viewerId }: { offer: Offer; viewerId: number 
     <article className={styles.card}>
       <div className={styles.head}>
         <OfferPartner partner={preview.partner} href={links.partner}>
-          <time dateTime={preview.date}>
-            {new Date(preview.date).toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" })}
-          </time>
+          {preview.date && (
+            <time dateTime={preview.date}>
+              {new Date(preview.date).toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" })}
+            </time>
+          )}
         </OfferPartner>
         <span className={styles.badge} data-tone={badge.tone}>
           {offer.status === "SENT" && !preview.incoming ? "Ожидает ответа" : badge.label}
@@ -83,7 +94,7 @@ export function OfferCard({ offer, viewerId }: { offer: Offer; viewerId: number 
           <Icon name="swap" />
         </span>
         <LotSummary title={preview.incoming ? "Предлагают" : "Вы получаете"} lots={preview.theirs} lotHref={links.lot} counterpart />
-        <Link className={styles.details} href={localOfferPath(offer.id, offer.status)}>Подробнее</Link>
+        <Link className={styles.details} href={href}>Подробнее</Link>
       </div>
     </article>
   );

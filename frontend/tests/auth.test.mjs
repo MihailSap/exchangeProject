@@ -1463,6 +1463,7 @@ test("public catalog maps the real paginated DTO, caches pages and rejects malfo
     assert.equal(params.get("category_id"), "2");
     assert.equal(params.get("sort"), "cost_asc");
     assert.equal(params.get("status"), "ACTIVE");
+    assert.equal(params.has("is_mine"), false);
     assert.equal(params.get("page"), "1");
     assert.equal(params.get("per_page"), "6");
     assert.equal(options.headers.has("Authorization"), false);
@@ -1478,15 +1479,73 @@ test("public catalog maps the real paginated DTO, caches pages and rejects malfo
   assert.equal(page.items[0].id, "42");
   assert.equal(page.items[0].image, lot.photos[0].name);
   assert.equal(page.items[0].rating, lot.owner.review_statistics.rating);
-  const ownFiltered = await api.getCatalogPage(query, lot.owner.id);
-  assert.equal(ownFiltered.items.length, 0);
-  assert.equal(ownFiltered.hasMore, true);
+  assert.equal((await api.getCatalogPage(query)).items[0].id, "42");
   assert.equal(calls, 1);
   env.load("@/src/entities/lot/api/lot-list-api").invalidateLotLists();
   await api.getCatalogPage(query);
   assert.equal(calls, 2);
   const invalid = environment(async () => Response.json({ data: [lot], meta: { page: 0, per_page: 6, total: 1 } }));
   await assert.rejects(invalid.load("@/src/entities/lot/api/catalog-api").getCatalogPage(query));
+});
+
+test("authenticated catalog requests server exclusion and isolates pages by account", async () => {
+  const requests = [];
+  const env = environment(async (url, options) => {
+    const params = new URL(url).searchParams;
+    const token = options.headers.get("Authorization");
+    requests.push(token);
+    assert.equal(params.get("status"), "ACTIVE");
+    assert.equal(params.has("by_user"), false);
+    assert.equal(params.has("is_mine"), token !== null);
+    if (token) assert.equal(params.get("is_mine"), "false");
+
+    const firstAccount = token === "Bearer access";
+    const lot = firstAccount ? otherLot : ownLot;
+
+    return Response.json({ data: [lot], meta: { page: 1, per_page: 6, total: token ? 1 : 7 } });
+  });
+
+  const fixture = env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0];
+  const ownLot = { ...fixture, id: 42 };
+  const otherLot = { ...fixture, id: 43, owner: { ...fixture.owner, id: 2 } };
+  const { getCatalogPage } = env.load("@/src/entities/lot/api/catalog-api");
+  const { writeSession } = env.load("@/src/entities/session/model/session");
+  const query = { sort: "date_desc", page: 1, per_page: 6 };
+
+  writeSession(session);
+  const first = await getCatalogPage(query, 1);
+  assert.equal(first.items[0].id, "43");
+  assert.equal(first.total, 1);
+  assert.equal(first.hasMore, false);
+  await getCatalogPage(query, 1);
+
+  writeSession({ ...session, accessToken: "other-access", user: { ...session.user, id: 2 } });
+  await assert.rejects(getCatalogPage(query, 1), { status: 401 });
+  assert.equal((await getCatalogPage(query, 2)).items[0].id, "42");
+  const publicPage = await getCatalogPage(query);
+  assert.equal(publicPage.total, 7);
+  assert.equal(publicPage.hasMore, true);
+  assert.deepEqual(requests, ["Bearer access", "Bearer other-access", null]);
+});
+
+test("authenticated catalog rejects and evicts a response containing the viewer's lot", async () => {
+  let calls = 0;
+  const env = environment(async () => {
+    calls++;
+
+    return Response.json(calls === 1
+      ? { data: [ownLot], meta: { page: 1, per_page: 6, total: 1 } }
+      : { data: [], meta: { page: 1, per_page: 6, total: 0 } });
+  });
+
+  const ownLot = { ...env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0], id: 42 };
+  env.load("@/src/entities/session/model/session").writeSession(session);
+  const { getCatalogPage } = env.load("@/src/entities/lot/api/catalog-api");
+  const query = { sort: "date_desc", page: 1, per_page: 6 };
+
+  await assert.rejects(getCatalogPage(query, 1), { status: 502 });
+  assert.equal((await getCatalogPage(query, 1)).total, 0);
+  assert.equal(calls, 2);
 });
 
 test("profile lot list uses the real owner and status filters and isolates authenticated cache", async () => {
@@ -2018,4 +2077,164 @@ test("local offers provide a full exchange flow without network requests", async
   const reopened = await reload.load("@/src/entities/offer").getLocalOffer(viewerId, finished.id);
   assert.deepEqual({ ...reopened.review }, { rating: 4, text: "Спасибо" });
   assert.equal(reopened.confirmedByViewer, true);
+});
+
+test("notification settings use authenticated reads and patch only the changed preference", async () => {
+  const values = { newOffers: true, chatMessages: true, reviews: false, info: true };
+  const env = environment(async (url, options) => {
+    assert.equal(new URL(url).pathname, "/api/v1/notifications/settings");
+    assert.equal(options.headers.get("Authorization"), "Bearer access");
+    if (options.method === "PATCH") {
+      const body = JSON.parse(options.body);
+      assert.deepEqual(body, { chatMessages: false });
+      Object.assign(values, body);
+    }
+
+    return Response.json({ data: values });
+  });
+
+  env.load("@/src/entities/session/model/session").writeSession(session);
+  const api = env.load("@/src/features/notifications/api/notifications-api");
+
+  assert.equal((await api.getNotificationSettings()).messages, true);
+  assert.equal((await api.updateNotificationSetting("messages", false)).messages, false);
+  assert.equal((await api.getNotificationSettings()).messages, false);
+  assert.equal((await api.getNotificationSettings()).reviews, false);
+
+  const failed = environment(async () => Response.json({ error: { message: "Настройка недоступна" } }, { status: 409 }));
+  await assert.rejects(failed.load("@/src/features/notifications/api/notifications-api")
+    .updateNotificationSetting("information", false), { status: 409, message: "Настройка недоступна" });
+});
+
+test("notification feed preserves server text, guards links and marks only server IDs", async () => {
+  const requests = [];
+  const env = environment(async (url, options) => {
+    const path = new URL(url).pathname;
+    requests.push({ path, data: options.body ? JSON.parse(options.body) : undefined });
+    assert.equal(options.headers.get("Authorization"), "Bearer access");
+    if (options.method === "POST") return new Response(null, { status: 204 });
+
+    return Response.json({
+      data: [{
+        id: 8, type: "lot_rejected", title: "Текст сервера", text: "Причина", link: "//external.invalid",
+        is_read: false, created_at: "2026-12-01T10:00:00Z",
+      }],
+      meta: { unread_count: 7 },
+    });
+  });
+
+  env.load("@/src/entities/session/model/session").writeSession(session);
+  env.load("@/src/shared/config/data-sources").dataSources.reviews = "mock";
+  const { getNotificationPage, readServerNotifications } = env.load("@/src/features/notifications/api/notifications-api");
+  const { notificationText, notificationHref } = env.load("@/src/features/notifications/model/notifications");
+  const page = await getNotificationPage(1);
+  assert.equal(page.unreadCount, 7);
+  assert.equal(page.hasMore, false);
+  assert.equal(page.items[0].type, "LOT_REJECTED");
+  assert.equal(notificationText(page.items[0]).title, "Текст сервера");
+  assert.equal(notificationHref(page.items[0]), "/profile");
+  assert.equal(notificationHref({ ...page.items[0], href: "/profile?section=reviews#review-8" }), "/profile");
+  await readServerNotifications(page.items[0].serverId);
+  await readServerNotifications();
+  assert.deepEqual(requests.map(({ data }) => data), [undefined, { notification_ids: [8] }, { all: true }]);
+});
+
+test("offer source keeps mock and numeric routes separate and selects the corresponding feed", async () => {
+  const local = environment(() => assert.fail("Mock offer must not request API"));
+  local.load("@/src/shared/config/data-sources").dataSources.offers = "mock";
+  const localApi = local.load("@/src/entities/offer/api/offer-source");
+  assert.equal(localApi.readOfferRouteId("o-42"), 42);
+  assert.equal(localApi.readOfferRouteId("42"), null);
+  assert.equal(localApi.configuredOfferPath(42, "SENT"), "/offers/o-42");
+  assert.ok((await localApi.loadOfferPage(1, { statuses: ["SENT"] }, 1)).offers.length);
+
+  const server = environment(async (url, options) => {
+    assert.equal(new URL(url).pathname, "/api/v1/offers");
+    assert.equal(options.headers.get("Authorization"), "Bearer access");
+
+    return Response.json({ data: { content: [offerResponse("SENT")], size: 6, number: 0, totalElements: 2 } });
+  });
+
+  server.load("@/src/shared/config/data-sources").dataSources.offers = "api";
+  server.load("@/src/entities/session/model/session").writeSession(session);
+  const api = server.load("@/src/entities/offer/api/offer-source");
+  assert.equal(api.readOfferRouteId("o-42"), null);
+  assert.equal(api.readOfferRouteId("42"), 42);
+  assert.equal(api.configuredOfferPath(42, "SENT"), "/offers/42");
+  const page = await api.loadOfferPage(1, { statuses: ["SENT"] }, 1);
+  assert.equal(page.total, 2);
+  assert.equal(page.offers[0].server.target.label, "private display value");
+});
+
+test("received reviews validate the recipient and expose server pagination", async () => {
+  const review = { id: 21, authorId: 2, recipientId: 1, lotId: 9, rating: 5, text: null, createdAt: "2026-12-01T10:00:00Z" };
+  const env = environment(async (url, options) => {
+    const parsed = new URL(url);
+    assert.equal(parsed.pathname, "/api/v1/users/1/reviews");
+    assert.equal(parsed.searchParams.get("sort"), "date_desc");
+    assert.equal(parsed.searchParams.get("per_page"), "10");
+    assert.equal(options.headers.get("Authorization"), "Bearer access");
+    const page = Number(parsed.searchParams.get("page"));
+
+    return Response.json({ data: { content: [review], number: page - 1, size: 10, totalElements: 11 } });
+  });
+
+  env.load("@/src/entities/session/model/session").writeSession(session);
+  const { getReceivedReviewPage } = env.load("@/src/entities/review");
+  const first = await getReceivedReviewPage(1, 1);
+  assert.equal(first.hasMore, true);
+  assert.equal(first.items[0].authorId, 2);
+  assert.equal(first.items[0].text, null);
+  assert.equal((await getReceivedReviewPage(1, 2)).hasMore, false);
+  review.recipientId = 3;
+  await assert.rejects(getReceivedReviewPage(1, 2), { status: 502 });
+});
+
+test("offer loads each active lot once and leaves unavailable lots without details", async () => {
+  const calls = [];
+  let targetStatus = "ACTIVE";
+  const env = environment(async (url, options) => {
+    const id = Number(new URL(url).pathname.split("/").at(-1));
+    calls.push(id);
+    assert.equal(options.cache, "no-store");
+    if (id === 15) return Response.json({ error: { code: "LOT_FORBIDDEN" } }, { status: 403 });
+
+    if (id === 16) return Response.json({ error: { code: "LOT_NOT_FOUND" } }, { status: 404 });
+
+    return Response.json({ data: { ...fixture, id, status: id === 27 ? targetStatus : "ACTIVE" } });
+  });
+
+  const fixture = env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0];
+  const { loadActiveOfferLots } = env.load("@/src/_pages/offers/model/offer-lot");
+  const offer = { targetLotId: 27, offeredLotIds: [13, 13, 15, 16], status: "SENT" };
+  const initial = await loadActiveOfferLots(offer);
+  assert.deepEqual([...initial.cards.keys()], [27, 13]);
+  assert.equal(initial.cards.get(27).cost, fixture.estimated_cost);
+  assert.equal(initial.error, undefined);
+  assert.deepEqual(calls, [27, 13, 15, 16]);
+
+  targetStatus = "DRAFT";
+  const updated = await loadActiveOfferLots({ ...offer, status: "CANCELLED" });
+  assert.deepEqual([...updated.cards.keys()], [13]);
+  assert.deepEqual(calls, [27, 13, 15, 16, 27, 13, 15, 16]);
+
+  for (const status of ["ACCEPTED", "HALF_COMPLETED", "COMPLETED"])
+    assert.equal((await loadActiveOfferLots({ ...offer, status })).cards.size, 0);
+
+  assert.equal(calls.length, 8);
+});
+
+test("offer lot detail errors preserve the server message and other active cards", async () => {
+  const env = environment(async (url) => {
+    const id = Number(new URL(url).pathname.split("/").at(-1));
+    if (id === 13) return Response.json({ error: { message: "Лот недоступен сейчас" } }, { status: 500 });
+
+    return Response.json({ data: { ...fixture, id, status: "ACTIVE" } });
+  });
+
+  const fixture = env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0];
+  const { loadActiveOfferLots } = env.load("@/src/_pages/offers/model/offer-lot");
+  const result = await loadActiveOfferLots({ targetLotId: 27, offeredLotIds: [13], status: "SENT" });
+  assert.deepEqual([...result.cards.keys()], [27]);
+  assert.equal(result.error.message, "Лот недоступен сейчас");
 });

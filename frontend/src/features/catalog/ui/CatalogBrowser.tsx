@@ -93,7 +93,6 @@ export function CatalogBrowser({
   const items = recommendations ? selectCatalogItems(RECOMMENDED_ITEMS, query, categoryTree) : server.items;
   const visible = recommendations ? items.slice(0, query.page * (pageSize ?? 0)) : items;
   const total = recommendations ? items.length : server.total;
-  const showTotal = recommendations || !user;
   const hasMore = recommendations ? visible.length < total : server.hasMore;
   const replacing = (pending && navigationKind === "replace") || (!recommendations && (!ready || (server.loading && !server.appending)));
   const appending = (pending && navigationKind === "append") || (!recommendations && server.appending);
@@ -121,7 +120,7 @@ export function CatalogBrowser({
         <span aria-live="polite">
           {replacing || categoryPending || pageSize === null
             ? "Обновляем предложения…"
-            : showTotal ? resultLabel(total) : `Показано ${visible.length}`}
+            : resultLabel(total)}
         </span>
         <div className={styles.sort}>
           <label id="catalog-sort-label" htmlFor="catalog-sort">
@@ -247,7 +246,7 @@ export function CatalogBrowser({
               )}
               <div className={styles.pagination}>
                 <span aria-live="polite">
-                  Показано {visible.length}{showTotal ? ` из ${total}` : ""}
+                  Показано {visible.length} из {total}
                 </span>
                 <div className={styles.loadMoreSlot}>
                   {(appending || (hasMore && (recommendations || !server.error))) && (

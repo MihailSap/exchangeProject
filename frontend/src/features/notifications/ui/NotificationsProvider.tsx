@@ -22,31 +22,40 @@ import {
   notificationText,
   retainNotifications,
 } from "../model/notifications";
+import { useNotificationSettings } from "../model/use-notification-settings";
+import { useServerNotifications } from "../model/use-server-notifications";
 
 import type {
-  NotificationCategory,
+  DisplayNotification,
   NotificationEvent,
   NotificationItem,
-  NotificationSettings,
 } from "../model/notifications";
 import type { ReactNode } from "react";
 
 import { useSession, updateSessionProfile } from "@/src/entities/session";
+import { dataSources } from "@/src/shared/config/data-sources";
 import { isRecord } from "@/src/shared/lib/validation";
 import { Modal } from "@/src/shared/ui/modal";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
 
-type State = { userId: number; items: NotificationItem[]; settings: NotificationSettings };
+type State = { userId: number; items: NotificationItem[] };
 
-type Context = {
-  items: NotificationItem[];
-  settings: NotificationSettings;
+type Context = ReturnType<typeof useNotificationSettings> & {
+  items: DisplayNotification[];
+  unread: number;
+  serverFeed: boolean;
+  loading: boolean;
+  error: string;
+  hasMore: boolean;
+  refresh: () => void;
+  next: () => void;
   markRead: (id?: string) => void;
   remove: (id: string) => void;
   clear: () => void;
-  setCategory: (category: NotificationCategory, enabled: boolean) => void;
   receive: (event: NotificationEvent) => void;
 };
+
+const serverFeed = dataSources.notifications === "api";
 
 const NotificationsContext = createContext<Context | null>(null);
 const keyFor = (id: number) => `exchange.notifications.v1.${id}`;
@@ -54,32 +63,24 @@ const keyFor = (id: number) => `exchange.notifications.v1.${id}`;
 function load(id: number): State {
   try {
     const raw = localStorage.getItem(keyFor(id));
-    if (!raw) return { userId: id, items: initialNotifications(), settings: DEFAULT_SETTINGS };
+    if (!raw) return { userId: id, items: initialNotifications() };
 
     const value: unknown = JSON.parse(raw);
-    if (isRecord(value) && Array.isArray(value.items) && isRecord(value.settings)) {
-      const settings = { ...DEFAULT_SETTINGS };
-      for (const category of Object.keys(settings) as NotificationCategory[])
-        if (typeof value.settings[category] === "boolean")
-          settings[category] = value.settings[category];
-
-      return {
-        userId: id,
-        items: retainNotifications(value.items.filter(isNotificationItem)),
-        settings,
-      };
-    }
+    if (isRecord(value) && Array.isArray(value.items))
+      return { userId: id, items: retainNotifications(value.items.filter(isNotificationItem)) };
   } catch {
-    return { userId: id, items: [], settings: DEFAULT_SETTINGS };
+    return { userId: id, items: [] };
   }
 
-  return { userId: id, items: [], settings: DEFAULT_SETTINGS };
+  return { userId: id, items: [] };
 }
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { user, ready } = useSession();
   const userId = user?.id;
   const status = user?.status;
+  const settings = useNotificationSettings(ready ? userId : undefined);
+  const remote = useServerNotifications(serverFeed && ready ? userId : undefined);
   const { notify } = useToast();
   const [state, setState] = useState<State | null>(null);
   const stateRef = useRef(state);
@@ -96,7 +97,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || serverFeed) return;
 
     if (!userId) {
       stateRef.current = null;
@@ -131,10 +132,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const receive = useCallback(
     (event: NotificationEvent) => {
       const current = stateRef.current;
-      if (!current || !isNotificationEvent(event)) return;
+      if (serverFeed || !current || current.userId !== userId || !isNotificationEvent(event)) return;
 
       const category = categoryOf(event.type);
-      if (category && !current.settings[category]) return;
+      if (category && !(settings.settings ?? DEFAULT_SETTINGS)[category]) return;
 
       if (current.items.some((item) => item.id === event.id)) return;
 
@@ -161,11 +162,16 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    [commit, notify],
+    [commit, notify, settings.settings, userId],
   );
 
   useEffect(() => {
-    if (!userId || !status || state?.userId !== userId) return;
+    if (!userId || !status) {
+      lastStatus.current = null;
+      setFrozenOpen(false);
+
+      return;
+    }
 
     const previous = lastStatus.current;
     if (status === "FROZEN" && (!previous || previous.id !== userId || previous.status !== status))
@@ -189,8 +195,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       });
 
     lastStatus.current = { id: userId, status };
-  }, [userId, status, state?.userId, receive]);
+  }, [userId, status, receive]);
   useEffect(() => {
+    if (serverFeed) return;
+
     const listener = (event: Event) => {
       if (event instanceof CustomEvent && isNotificationEvent(event.detail)) receive(event.detail);
     };
@@ -202,23 +210,42 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const mutate = useCallback(
     (change: (current: State) => State) => {
       const current = stateRef.current;
-      if (current) commit(change(current));
+      if (current?.userId === userId && current) commit(change(current));
     },
-    [commit],
+    [commit, userId],
   );
 
+  const localItems = state?.userId === userId ? state?.items : undefined;
   const value = useMemo<Context>(
     () => ({
-      items: state && state.userId === userId ? state.items : [],
-      settings: state?.settings ?? DEFAULT_SETTINGS,
+      ...settings,
+      items: serverFeed ? remote.feed.items : localItems ?? [],
+      unread: serverFeed ? remote.feed.unreadCount : localItems?.filter((item) => item.unread).length ?? 0,
+      serverFeed,
+      loading: serverFeed && remote.feed.loading,
+      error: serverFeed ? remote.feed.error : "",
+      hasMore: serverFeed && remote.feed.hasMore,
+      refresh: () => {
+        if (serverFeed) void remote.load("refresh");
+      },
+      next: () => {
+        if (serverFeed) void remote.load("next");
+      },
       receive,
-      markRead: (id) =>
+      markRead: (id) => {
+        if (serverFeed) {
+          void remote.load("mark", id);
+
+          return;
+        }
+
         mutate((current) => ({
           ...current,
           items: current.items.map((item) =>
             !id || item.id === id ? { ...item, unread: false } : item,
           ),
-        })),
+        }));
+      },
       remove: (id) =>
         mutate((current) => ({
           ...current,
@@ -231,20 +258,15 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
             (item) => item.type === "MODERATOR_WARNING" && !item.acknowledged,
           ),
         })),
-      setCategory: (category, enabled) =>
-        mutate((current) => ({
-          ...current,
-          settings: { ...current.settings, [category]: enabled },
-        })),
     }),
-    [state, userId, receive, mutate],
+    [localItems, mutate, receive, remote, settings],
   );
 
-  const warning = value.items.find(
+  const warning = localItems?.find(
     (item) => item.type === "MODERATOR_WARNING" && !item.acknowledged,
   );
 
-  const frozen = value.items.find((item) => item.type === "ACCOUNT_FROZEN");
+  const frozen = localItems?.find((item) => item.type === "ACCOUNT_FROZEN");
   const frozenText = frozen
     ? notificationText(frozen).text
     : user?.frozenReason

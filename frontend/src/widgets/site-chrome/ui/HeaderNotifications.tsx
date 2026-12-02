@@ -11,6 +11,7 @@ import type { NotificationCategory } from "@/src/features/notifications";
 import { useNotifications, notificationHref, notificationText } from "@/src/features/notifications";
 import { useDismissable } from "@/src/shared/lib/use-dismissable";
 import { Icon } from "@/src/shared/ui/icon";
+import { Loading } from "@/src/shared/ui/loading";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
 
 const CATEGORIES: { id: NotificationCategory; label: string }[] = [
@@ -29,10 +30,13 @@ export function HeaderNotifications({
   onToggle: () => void;
   onClose: () => void;
 }) {
-  const { items, settings, markRead, remove, clear, setCategory } = useNotifications();
+  const {
+    items, settings, settingsError, savingSettings, retrySettings, setCategory,
+    unread, serverFeed, loading, error, hasMore, refresh, next, markRead, remove, clear,
+  } = useNotifications();
+
   const { notify } = useToast();
   const [preferences, setPreferences] = useState(false);
-  const unread = items.filter((item) => item.unread).length;
   const ref = useDismissable<HTMLDivElement>(open, onClose);
 
   return (
@@ -43,7 +47,11 @@ export function HeaderNotifications({
         aria-label={`Уведомления${unread ? `, непрочитанных: ${unread}` : ""}`}
         aria-expanded={open}
         aria-controls="header-notifications"
-        onClick={onToggle}
+        onClick={() => {
+          if (!open) refresh();
+
+          onToggle();
+        }}
       >
         <Image src="/images/profile/bell.svg" alt="" width={34} height={34} />
         {unread > 0 && (
@@ -72,16 +80,25 @@ export function HeaderNotifications({
           {preferences ? (
             <div className={styles.preferences}>
               <h3>Какие уведомления получать</h3>
-              {CATEGORIES.map((category) => (
+              {settingsError && (
+                <div role="status">
+                  <p>{settingsError}</p>
+                  <button type="button" onClick={retrySettings}>Повторить загрузку</button>
+                </div>
+              )}
+              {!settings && !settingsError && <Loading compact label="Загружаем настройки…" />}
+              {settings && CATEGORIES.map((category) => (
                 <label key={category.id}>
                   <span>{category.label}</span>
                   <input
                     type="checkbox"
                     checked={settings[category.id]}
-                    onChange={(event) => setCategory(category.id, event.currentTarget.checked)}
+                    disabled={savingSettings}
+                    onChange={(event) => void setCategory(category.id, event.currentTarget.checked)}
                   />
                 </label>
               ))}
+              {savingSettings && <p role="status">Сохраняем настройки…</p>}
               <p>Важные сообщения об ограничениях аккаунта и модерации приходят всегда.</p>
               <button type="button" onClick={() => setPreferences(false)}>
                 Вернуться к уведомлениям
@@ -90,15 +107,17 @@ export function HeaderNotifications({
           ) : (
             <>
               <div className={styles.tools}>
-                <button type="button" disabled={!unread} onClick={() => markRead()}>
+                <button type="button" disabled={!unread || loading} onClick={() => markRead()}>
                   Прочитать все
                 </button>
-                <button type="button" disabled={!items.length} onClick={clear}>
-                  <Icon name="trash" />
-                  Очистить
-                </button>
+                {!serverFeed && (
+                  <button type="button" disabled={!items.length} onClick={clear}>
+                    <Icon name="trash" />
+                    Очистить
+                  </button>
+                )}
               </div>
-              <div className={styles.notificationList}>
+              <div className={styles.notificationList} aria-busy={loading}>
                 {items.length ? (
                   items.map((item) => {
                     const text = notificationText(item);
@@ -112,6 +131,14 @@ export function HeaderNotifications({
                           href={notificationHref(item)}
                           onClick={(event) => {
                             const href = notificationHref(item);
+                            if (serverFeed) {
+                              if (item.unread) markRead(item.id);
+
+                              onClose();
+
+                              return;
+                            }
+
                             if (href.startsWith("/offers/") || href.startsWith("/chats/")) {
                               event.preventDefault();
                               markRead(item.id);
@@ -152,6 +179,7 @@ export function HeaderNotifications({
                             type="button"
                             className={styles.readButton}
                             aria-label={`Отметить прочитанным: ${text.title}`}
+                            disabled={loading}
                             onClick={() => markRead(item.id)}
                           >
                             <Icon name="check" />
@@ -160,14 +188,23 @@ export function HeaderNotifications({
                       </article>
                     );
                   })
-                ) : (
+                ) : !loading && !error && (
                   <div className={styles.emptyNotifications}>
                     <Icon name="check" />
                     <strong>Уведомлений пока нет</strong>
                     <p>Здесь появятся новости о ваших лотах и обменах.</p>
                   </div>
                 )}
+                {loading && <Loading compact label="Загружаем уведомления…" />}
+                {error && <p role="status">{error}</p>}
               </div>
+              {serverFeed && (hasMore || error) && (
+                <div className={styles.tools}>
+                  <button type="button" disabled={loading} onClick={error ? refresh : next}>
+                    {error ? "Повторить" : "Загрузить ещё"}
+                  </button>
+                </div>
+              )}
             </>
           )}
         </section>

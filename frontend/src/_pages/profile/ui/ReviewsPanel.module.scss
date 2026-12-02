@@ -226,3 +226,17 @@
     margin-left: 52px;
   }
 }
+
+.reference {
+  color: var(--color-text);
+  font-weight: 600;
+  text-underline-offset: 3px;
+  transition: color 180ms ease;
+
+  &:hover,
+  &:active,
+  &:focus-visible {
+    color: var(--color-brand);
+    text-decoration: underline;
+  }
+}

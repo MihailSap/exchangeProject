@@ -9,7 +9,7 @@ import { OfferShell } from "./OfferShell";
 import type { OfferDirection, OfferStatus } from "@/src/entities/offer";
 
 import { acceptedOfferStatuses, archiveOfferStatuses, pendingOfferStatuses } from "@/src/entities/offer";
-import { useLocalOfferCounts } from "@/src/features/offer-flow";
+import { useOfferCounts } from "@/src/features/offer-flow";
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
 import { OfferFeed } from "@/src/widgets/offer-list";
 
@@ -29,7 +29,7 @@ const summary: { id: Exclude<Tab, "archive">; label: string }[] = [
 ];
 
 function OffersContent({ viewerId, selectedTab }: { viewerId: number; selectedTab?: string | string[] }) {
-  const counts = useLocalOfferCounts(viewerId);
+  const counts = useOfferCounts(viewerId);
   const tab = tabs.find(({ id }) => id === selectedTab) ?? tabs[0];
 
   return (

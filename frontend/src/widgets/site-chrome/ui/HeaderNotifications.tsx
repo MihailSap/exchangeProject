@@ -139,7 +139,7 @@ export function HeaderNotifications({
                               return;
                             }
 
-                            if (href.startsWith("/offers/") || href.startsWith("/chats/")) {
+                            if (href.startsWith("/offers/")) {
                               event.preventDefault();
                               markRead(item.id);
                               notify({

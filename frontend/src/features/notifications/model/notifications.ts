@@ -192,6 +192,8 @@ export function notificationHref(item: NotificationEvent | ServerNotification): 
 
     if (/^\/(?:lots|users)\/[1-9]\d*$/.test(link) || link === "/profile") return link;
 
+    if (/^\/chats\/[a-zA-Z0-9-]+$/.test(link)) return link;
+
     if (dataSources.reviews === "api" && /^\/profile\?section=reviews(?:#review-[1-9]\d*)?$/.test(link)) return link;
 
     if (dataSources.offers === "api" && /^\/offers(?:\/[1-9]\d*(?:\/(?:success|closed))?)?$/.test(link)) return link;
@@ -199,7 +201,7 @@ export function notificationHref(item: NotificationEvent | ServerNotification): 
     return "/profile";
   }
 
-  if (item.type === "CHAT_MESSAGE" && item.chatId) return `/chats/${item.chatId}`;
+  if (item.type === "CHAT_MESSAGE" && item.chatId) return `/chats/${encodeURIComponent(item.chatId)}`;
 
   if (["NEW_OFFER", "OFFER_ACCEPTED", "OFFER_DECLINED"].includes(item.type) && item.offerId)
     return `/offers/${item.offerId}`;

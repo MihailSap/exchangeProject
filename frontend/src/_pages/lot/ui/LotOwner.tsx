@@ -12,7 +12,7 @@ import type { AuthUser } from "@/src/entities/session";
 import { getPublicProfile } from "@/src/entities/profile";
 import { Avatar } from "@/src/shared/ui/avatar";
 
-export function LotOwner({ lot, user, own, local }: { lot: Lot; user: AuthUser | null; own: boolean; local: boolean }) {
+export function LotOwner({ lot, user, own, local, ownerPath }: { lot: Lot; user: AuthUser | null; own: boolean; local: boolean; ownerPath?: string }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   useEffect(() => {
     if (local || lot.source === "fixture") return;
@@ -46,7 +46,7 @@ export function LotOwner({ lot, user, own, local }: { lot: Lot; user: AuthUser |
   return (
     <div className={styles.ownerSection}>
       <h2>Владелец</h2>
-      {local ? <div className={styles.owner}>{content}</div> : <Link className={styles.owner} href={own ? "/profile" : `/users/${lot.owner.id}`}>{content}</Link>}
+      {local && !ownerPath ? <div className={styles.owner}>{content}</div> : <Link className={styles.owner} href={ownerPath ?? (own ? "/profile" : `/users/${lot.owner.id}`)}>{content}</Link>}
     </div>
   );
 }

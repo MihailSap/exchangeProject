@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -14,6 +15,7 @@ import type { AuthUser } from "@/src/entities/session";
 import { invalidateLots } from "@/src/entities/lot";
 import { changeOffer, getOffer, offerDirection, offerPath, offerReferenceLinks, offerStage } from "@/src/entities/offer";
 import { readSession } from "@/src/entities/session";
+import { syncOfferConversation } from "@/src/features/chat-offer";
 import { useOfferFeedback } from "@/src/features/offer-flow";
 import { ApiError } from "@/src/shared/api/client";
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
@@ -99,6 +101,12 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
       if (readSession()?.user.id !== user.id) return;
 
       notify({ kind: "success", title: actions[next].success });
+      if (next === "accept") {
+        void syncOfferConversation(updated, user.id).catch((cause: unknown) =>
+          report(cause, "Не удалось открыть переписку по предложению."),
+        );
+      }
+
       if (offerStage(updated.status) !== stage) router.replace(offerPath(id, updated.status));
       else setOffer(updated);
     } catch (cause: unknown) {
@@ -162,6 +170,7 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
         loading={stage !== "success" && !currentLots}
         actions={(
           <>
+            {canAct && <Link href={`/chats?offer=${id}`} className={styles.secondary}>Открыть переписку</Link>}
             {exchanging && (
               <p className={styles.caption}>
                 {confirmed ? "Вы подтвердили обмен" : "Подтвердите результат обмена после встречи"}

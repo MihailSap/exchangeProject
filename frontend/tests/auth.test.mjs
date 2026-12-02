@@ -2238,3 +2238,32 @@ test("offer lot detail errors preserve the server message and other active cards
   assert.deepEqual([...result.cards.keys()], [27]);
   assert.equal(result.error.message, "Лот недоступен сейчас");
 });
+
+test("chat states guard archive, confirmation, and resuming a failed exchange", () => {
+  const { load } = environment();
+  const { initialChats } = load("@/src/entities/chat/model/fixtures");
+  const { canPropose, describeChat, unreadCount } = load("@/src/entities/chat/model/status");
+  const find = (id) => initialChats.find((chat) => chat.id === id);
+  const statuses = initialChats.map((chat) => describeChat(chat).label);
+
+  assert.equal(new Set(statuses).size, initialChats.length);
+  assert.equal(canPropose(find("zenbook")), true);
+  assert.equal(unreadCount(find("zenbook")), 1);
+  assert.equal(canPropose(find("reading-chair")), false);
+  assert.equal(canPropose(find("sony")), false);
+  assert.equal(describeChat(find("desk-lamp")).archived, true);
+  assert.equal(describeChat(find("exchange-completed")).archived, true);
+  assert.equal(describeChat(find("travel-kit")).actions.join(","), "confirm,fail");
+
+  const waiting = find("mid-century");
+  assert.equal(describeChat({ ...waiting, offer: { ...waiting.offer, selfConfirmed: true } }).label, "Ожидаем собеседника");
+  assert.equal(describeChat(find("fujifilm")).actions.join(","), "accept,reject");
+
+  for (const id of ["camera-cancelled", "chair-rejected"]) {
+    const chat = find(id);
+    assert.equal(describeChat(chat).actions.join(","), "resume");
+    assert.equal(describeChat(chat).archived, true);
+    assert.equal(describeChat({ ...chat, resumed: true }).archived, false);
+    assert.equal(canPropose({ ...chat, resumed: true }), true);
+  }
+});

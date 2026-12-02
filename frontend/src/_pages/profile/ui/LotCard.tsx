@@ -20,9 +20,11 @@ export function LotCard({
   canManage,
   onAction,
   eager = false,
+  path = getLotPath(lot),
 }: {
   lot: Lot;
   eager?: boolean;
+  path?: string;
   own: boolean;
   canManage: boolean;
   onAction: (action: LotAction, lot: Lot) => void;
@@ -42,7 +44,7 @@ export function LotCard({
     <article className={styles.card}>
       <Link
         className={styles.imageButton}
-        href={getLotPath(lot)}
+        href={path}
         aria-label={`Посмотреть лот: ${lot.title}`}
       >
         <AssetImage
@@ -54,7 +56,7 @@ export function LotCard({
         />
       </Link>
       <div className={styles.copy}>
-        <Link className={styles.title} href={getLotPath(lot)}>
+        <Link className={styles.title} href={path}>
           {lot.title}
         </Link>
         <p>
@@ -134,7 +136,7 @@ export function LotCard({
             </div>
           </>
         ) : (
-          <Link className={styles.action} href={getLotPath(lot)}>
+          <Link className={styles.action} href={path}>
             Посмотреть лот
             {" "}
             <Icon name="arrow" />

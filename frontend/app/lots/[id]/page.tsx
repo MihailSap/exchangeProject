@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 
+import { chatLotReference } from "../../chat-references";
+
 import type { Metadata } from "next";
 
 import { LotPage } from "@/src/_pages/lot";
@@ -11,11 +13,16 @@ type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
 
-  return { title: getCatalogLot(id)?.title ?? "Информация о лоте" };
+  return { title: chatLotReference(id)?.lot.title ?? getCatalogLot(id)?.title ?? "Информация о лоте" };
 }
 
 export default async function Page({ params }: Props) {
   const { id } = await params;
+  const chatLot = chatLotReference(id);
+  if (chatLot) return (
+    <LotPage id={chatLot.lot.id} localLot={chatLot.lot} ownerPath={chatLot.ownerPath} discussionPath={`/chats?lot=${id}`} />
+  );
+
   const localLot = getCatalogLot(id);
   if (localLot) return <LotPage id={localLot.id} localLot={localLot} />;
 

@@ -12,7 +12,7 @@ import { Icon } from "@/src/shared/ui/icon";
 
 type Props = { authenticated: boolean; ownLot: boolean };
 
-type Selection = { faq: boolean; lots: boolean; catalog?: boolean; offers?: boolean };
+type Selection = { faq: boolean; lots: boolean; catalog?: boolean; offers?: boolean; chats?: boolean };
 
 function NavigationItems({ authenticated, selected, onNavigate }: {
   authenticated: boolean;
@@ -32,7 +32,9 @@ function NavigationItems({ authenticated, selected, onNavigate }: {
           <Link href="/offers" data-label="Предложения" aria-current={selected.offers ? "page" : undefined} onClick={onNavigate}>
             <span>Предложения</span>
           </Link>
-          <span>Чаты</span>
+          <Link href="/chats" data-label="Чаты" aria-current={selected.chats ? "page" : undefined} onClick={onNavigate}>
+            <span>Чаты</span>
+          </Link>
         </>
       )}
       <Link href="/faq" data-label="FAQ" aria-current={selected.faq ? "page" : undefined} onClick={onNavigate}>
@@ -88,6 +90,7 @@ export function HeaderNavigation({ authenticated, ownLot }: Props) {
       selected={{
         ...headerSelection(pathname, search.get("section"), authenticated, ownLot),
         offers: pathname === "/offers" || pathname.startsWith("/offers/"),
+        chats: pathname === "/chats" || pathname.startsWith("/chats/"),
         catalog: pathname === "/catalog" || pathname === "/recommendations",
       }}
     />

@@ -1,0 +1,133 @@
+.form {
+  display: grid;
+  gap: 5px;
+  padding: 9px 16px 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+.row {
+  display: flex;
+  align-items: end;
+  gap: 7px;
+}
+
+.textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  max-height: 9rem;
+  padding: 10px;
+  resize: vertical;
+  field-sizing: content;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: var(--color-input);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.textarea::placeholder {
+  color: var(--color-text-secondary);
+}
+
+.attach,
+.send,
+.photos button {
+  display: grid;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: var(--color-input);
+  color: var(--color-brand);
+  cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    border-color 180ms ease,
+    transform 180ms ease;
+}
+
+.send {
+  border-color: transparent;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+
+.attach:hover:not(:disabled),
+.photos button:hover:not(:disabled) {
+  border-color: var(--color-brand);
+  background: var(--color-hover);
+}
+
+.send:hover:not(:disabled) {
+  background: var(--color-brand-hover);
+}
+
+.attach:active:not(:disabled),
+.send:active:not(:disabled),
+.photos button:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.attach:focus-visible,
+.send:focus-visible,
+.photos button:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+.attach:disabled,
+.send:disabled,
+.photos button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 3px;
+  padding: 0;
+  list-style: none;
+}
+
+.photos li {
+  position: relative;
+  width: clamp(76px, 8vw, 104px);
+  aspect-ratio: 1.18;
+}
+
+.photos img {
+  border-radius: 6px;
+}
+
+.photos button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.photos button svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 600px) {
+  .form {
+    padding: 7px 8px 8px;
+  }
+
+  .textarea {
+    font-size: 1rem;
+  }
+}

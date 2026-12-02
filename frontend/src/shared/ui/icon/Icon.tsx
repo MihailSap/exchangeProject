@@ -29,6 +29,8 @@ const paths = {
     </>
   ),
   arrow: <path d="M4 12h16m-6-6 6 6-6 6" />,
+  arrowUp: <path d="M12 20V4m-6 6 6-6 6 6" />,
+  chat: <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.6-.8L4 21l1.8-4.9a9 9 0 0 1-.8-3.6A8.5 8.5 0 0 1 13.5 4H14a8 8 0 0 1 7 7.5Z" />,
   arrowUpRight: <path d="M7 17 17 7M7 7h10v10" />,
   back: <path d="M20 12H4m6-6-6 6 6 6" />,
   shield: (

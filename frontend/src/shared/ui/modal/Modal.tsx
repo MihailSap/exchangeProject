@@ -4,18 +4,20 @@ import { useEffect, useId, useRef } from "react";
 
 import styles from "./Modal.module.scss";
 
-import type { ReactNode } from "react";
+import type { KeyboardEventHandler, ReactNode } from "react";
 
 type ModalProps = {
   title: string;
+  hideTitle?: boolean;
   children: ReactNode;
   onClose: () => void;
+  onKeyDown?: KeyboardEventHandler<HTMLDialogElement>;
   busy?: boolean;
   dismissable?: boolean;
   size?: "default" | "wide";
 };
 
-export function Modal({ title, children, onClose, busy = false, dismissable = true, size = "default" }: ModalProps) {
+export function Modal({ title, hideTitle = false, children, onClose, onKeyDown, busy = false, dismissable = true, size = "default" }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -36,7 +38,9 @@ export function Modal({ title, children, onClose, busy = false, dismissable = tr
     <dialog
       className={`${styles.dialog} ${size === "wide" ? styles.wide : ""}`}
       ref={ref}
-      aria-labelledby={titleId}
+      aria-label={hideTitle ? title : undefined}
+      aria-labelledby={hideTitle ? undefined : titleId}
+      onKeyDown={onKeyDown}
       onCancel={(event) => {
         event.preventDefault();
         if (!busy && dismissable) onClose();
@@ -54,14 +58,16 @@ export function Modal({ title, children, onClose, busy = false, dismissable = tr
         }
       }}
     >
-      <div className={styles.heading}>
-        <h2 id={titleId}>{title}</h2>
-        {dismissable && (
-          <button type="button" aria-label="Закрыть окно" disabled={busy} onClick={onClose}>
-            ×
-          </button>
-        )}
-      </div>
+      {(!hideTitle || dismissable) && (
+        <div className={hideTitle ? `${styles.heading} ${styles.closeOnly}` : styles.heading}>
+          {!hideTitle && <h2 id={titleId}>{title}</h2>}
+          {dismissable && (
+            <button type="button" aria-label="Закрыть окно" disabled={busy} onClick={onClose}>
+              ×
+            </button>
+          )}
+        </div>
+      )}
       {children}
     </dialog>
   );

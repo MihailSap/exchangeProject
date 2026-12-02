@@ -34,7 +34,14 @@ const LABELS = {
 };
 
 const DELIVERY = { BOTH: "Доставка и самовывоз", DELIVERY: "Доставка", PICKUP: "Самовывоз" };
-export function LotPage({ id, localLot, fixture = false, notFoundContent }: { id: number; localLot?: Lot; fixture?: boolean; notFoundContent?: ReactNode }) {
+export function LotPage({ id, localLot, fixture = false, notFoundContent, ownerPath, discussionPath }: {
+  id: number;
+  localLot?: Lot;
+  fixture?: boolean;
+  notFoundContent?: ReactNode;
+  ownerPath?: string;
+  discussionPath?: string;
+}) {
   const { lot, setLot, loaded, error, missing, retry, user, router } = useLot(id, false, localLot, fixture, Boolean(notFoundContent));
   const { notify } = useToast();
   const { receive } = useNotifications();
@@ -86,8 +93,8 @@ export function LotPage({ id, localLot, fixture = false, notFoundContent }: { id
           items={[
             { label: "Главная", href: "/" },
             {
-              label: localLot ? "Каталог" : own || !lot ? "Личный кабинет" : lot.owner.name,
-              href: localLot ? "/catalog" : own || !lot ? "/profile" : `/users/${lot.owner.id}`,
+              label: localLot && !ownerPath ? "Каталог" : own || !lot ? "Личный кабинет" : lot.owner.name,
+              href: ownerPath ?? (localLot ? "/catalog" : own || !lot ? "/profile" : `/users/${lot.owner.id}`),
             },
             { label: lot?.title ?? "Лот" },
           ]}
@@ -159,7 +166,7 @@ export function LotPage({ id, localLot, fixture = false, notFoundContent }: { id
                     <dd>{DELIVERY[lot.delivery_method]}</dd>
                   </dl>
                 </section>
-                <LotOwner key={lot.owner.id} lot={lot} user={user} own={own} local={Boolean(localLot)} />
+                <LotOwner key={lot.owner.id} lot={lot} user={user} own={own} local={Boolean(localLot)} ownerPath={ownerPath} />
                 <div className={styles.buttons}>
                   {own ? (
                     <>
@@ -217,13 +224,13 @@ export function LotPage({ id, localLot, fixture = false, notFoundContent }: { id
                           Предложить обмен
                         </button>
                       )}
-                      <button
-                        type="button"
-                        className={styles.secondary}
-                        disabled
-                      >
-                        Написать владельцу
-                      </button>
+                      {lot.status === "ACTIVE" && (!localLot || discussionPath) ? (
+                        <Link className={styles.secondary} href={discussionPath ?? `/chats?lot=${id}`}>
+                          Написать владельцу
+                        </Link>
+                      ) : (
+                        <button type="button" className={styles.secondary} disabled>Написать владельцу</button>
+                      )}
                     </>
                   )}
                 </div>

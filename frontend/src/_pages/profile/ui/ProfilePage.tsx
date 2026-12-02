@@ -56,7 +56,11 @@ const FILTERS: { value: ProfileLotFilter; label: string }[] = [
   { value: "COMPLETED", label: "Завершённые" },
 ];
 
-export function ProfilePage({ userId, notFoundContent }: { userId?: number; notFoundContent?: ReactNode }) {
+export function ProfilePage({ userId, notFoundContent, chatReference }: {
+  userId?: number;
+  notFoundContent?: ReactNode;
+  chatReference?: { profile: UserProfile; lots: { lot: Lot; path: string }[] };
+}) {
   const own = userId === undefined;
   const { user, ready, setUser } = useSession();
   const viewerId = user?.id;
@@ -74,18 +78,18 @@ export function ProfilePage({ userId, notFoundContent }: { userId?: number; notF
   const [now, setNow] = useState(0);
   const requestedSection = search.get("section");
   const section: Section =
-    requestedSection === "reviews"
+    requestedSection === "reviews" && !chatReference
       ? "reviews"
       : own && requestedSection === "settings"
         ? "settings"
         : "lots";
 
-  const filters = own ? FILTERS : FILTERS.filter(({ value }) => value === "all" || (!serverOffers && value === "COMPLETED"));
+  const filters = own ? FILTERS : FILTERS.filter(({ value }) => value === "all" || (!chatReference && !serverOffers && value === "COMPLETED"));
   const requestedFilter = search.get("status");
   const filter = filters.find(({ value }) => value === requestedFilter)?.value ?? "all";
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || chatReference) return;
 
     if (own && !viewerId) {
       router.replace("/login");
@@ -136,7 +140,7 @@ export function ProfilePage({ userId, notFoundContent }: { userId?: number; notF
     return () => {
       active = false;
     };
-  }, [ready, viewerId, userId, own, router, notify, attempt, notFoundContent]);
+  }, [ready, viewerId, userId, own, router, notify, attempt, notFoundContent, chatReference]);
 
   useEffect(() => {
     if (!resendAt) return;
@@ -179,21 +183,23 @@ export function ProfilePage({ userId, notFoundContent }: { userId?: number; notF
   }
 
   const profile =
-    state.status === "ready"
+    chatReference?.profile ?? (state.status === "ready"
       ? own && user
         ? { ...user, emailConfirmed: user.emailConfirmed ?? false }
         : state.profile.id === userId ? state.profile : null
-      : null;
+      : null);
 
   useEffect(() => {
     if (profile) document.title = own ? "Меняемся - Личный кабинет" : `Меняемся - ${profile.name}`;
   }, [own, profile?.name]);
   const canManage = own && user?.status === "ACTIVE" && profile?.emailConfirmed === true;
-  const lotOwnerId = profile && section === "lots" && (own ? profile.id === viewerId : viewerId !== userId)
+  const lotOwnerId = !chatReference && profile && section === "lots" && (own ? profile.id === viewerId : viewerId !== userId)
     ? profile.id
     : undefined;
 
   const lotList = useProfileLots(lotOwnerId, own, section === "lots" ? filter : null);
+  const visibleLots = chatReference?.lots ?? lotList.lots.map((lot) => ({ lot, path: getLotPath(lot) }));
+  const lotsLoading = !chatReference && lotList.loading;
   const accessError = lotList.error?.status;
 
   useEffect(() => {
@@ -212,7 +218,7 @@ export function ProfilePage({ userId, notFoundContent }: { userId?: number; notF
   const exchanges = DEMO_EXCHANGES;
   const completedCount = useOfferCounts(own ? viewerId : undefined, true)?.completed;
   const count = (status: ProfileLotFilter) =>
-    status === "COMPLETED" ? (own ? completedCount ?? "—" : exchanges.length) : lotList.counts[status] ?? "—";
+    status === "COMPLETED" ? (own ? completedCount ?? "—" : exchanges.length) : chatReference?.lots.length ?? lotList.counts[status] ?? "—";
 
   async function onAction(action: LotAction, lot: Lot) {
     if (action === "view") {
@@ -338,7 +344,7 @@ export function ProfilePage({ userId, notFoundContent }: { userId?: number; notF
                 {(
                   [
                     { id: "lots", label: own ? "Мои лоты" : "Лоты пользователя", icon: "lots" },
-                    { id: "reviews", label: "Отзывы и рейтинг", icon: "star" },
+                    ...(chatReference ? [] : [{ id: "reviews", label: "Отзывы и рейтинг", icon: "star" }]),
                     ...(own
                       ? [{ id: "settings", label: "Настройки профиля", icon: "settings" }]
                       : []),
@@ -425,7 +431,7 @@ export function ProfilePage({ userId, notFoundContent }: { userId?: number; notF
                             },
                           ]
                           : []),
-                        ...(own || !serverOffers ? [{
+                        ...(!chatReference && (own || !serverOffers) ? [{
                           label: "Завершённые обмены",
                           status: "COMPLETED",
                           icon: "completed",
@@ -471,14 +477,15 @@ export function ProfilePage({ userId, notFoundContent }: { userId?: number; notF
                       {own ? <OfferFeed key={profile.id} viewerId={profile.id} statuses={completedOfferStatuses} empty="Завершённых обменов пока нет." />
                         : <CompletedPanel exchanges={exchanges} />}
                     </div>
-                  ) : lotList.lots.length ? (
+                  ) : visibleLots.length ? (
                     <>
-                      <div className={styles.lots} aria-busy={lotList.loading}>
-                        {lotList.lots.map((lot, index) => (
+                      <div className={styles.lots} aria-busy={lotsLoading}>
+                        {visibleLots.map(({ lot, path }, index) => (
                           <LotCard
                             key={lot.id}
                             eager={index === 0}
                             lot={lot}
+                            path={path}
                             own={own}
                             canManage={canManage}
                             onAction={onAction}
@@ -487,13 +494,13 @@ export function ProfilePage({ userId, notFoundContent }: { userId?: number; notF
                       </div>
                       {!lotList.error && lotList.hasMore && (
                         <div className={styles.empty}>
-                          {lotList.loading ? <Loading compact label="Загружаем лоты…" /> : (
+                          {lotsLoading ? <Loading compact label="Загружаем лоты…" /> : (
                             <button type="button" onClick={lotList.loadMore}>Загрузить ещё</button>
                           )}
                         </div>
                       )}
                     </>
-                  ) : lotList.loading ? (
+                  ) : lotsLoading ? (
                     <div className={styles.loading} aria-live="polite">
                       <Loading label="Загружаем лоты…" />
                     </div>

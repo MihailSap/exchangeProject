@@ -71,9 +71,6 @@ public class AuthController {
         if(!authService.isCredentialsValid(authRequest, user)){
             throw new InvalidCredentialsException();
         }
-        if(UserStatus.FROZEN.equals(user.getStatus())){
-            throw new AccountFrozenException(user.getFrozenReason());
-        }
 
         JwtToken accessToken = authService.getAccessTokenForUser(user);
         JwtToken refreshToken = authService.getRefreshTokenForUser(user);

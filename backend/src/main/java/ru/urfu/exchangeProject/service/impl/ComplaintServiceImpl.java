@@ -89,8 +89,11 @@ public class ComplaintServiceImpl implements ComplaintService {
 
         complaintRepository.save(complaint);
 
-        List<ComplaintAttachment> attachments = createAttachments(request.attachmentUrls(), complaint);
-        complaint.setAttachments(attachments);
+        List<String> attachmentUrls = request.attachmentUrls();
+        if(attachmentUrls != null && !attachmentUrls.isEmpty()){
+            List<ComplaintAttachment> attachments = createAttachments(attachmentUrls, complaint);
+            complaint.setAttachments(attachments);
+        }
 
         return complaintRepository.save(complaint);
     }
@@ -113,9 +116,9 @@ public class ComplaintServiceImpl implements ComplaintService {
 
     @Transactional(readOnly = true)
     @Override
-    public boolean exists(ComplaintReason reason, String customReason, ComplaintTargetType targetType, Long targetId) {
+    public boolean exists(User author, ComplaintReason reason, String customReason, ComplaintTargetType targetType, Long targetId) {
         //TODO: Вынести проверки в контроллер
-        if (reason == null || targetType == null || targetId == null) {
+        if (author == null || reason == null || targetType == null || targetId == null) {
             throw new BadRequestException();
         }
         if (reason == ComplaintReason.OTHER && (customReason == null || customReason.isBlank())) {
@@ -125,18 +128,36 @@ public class ComplaintServiceImpl implements ComplaintService {
         boolean isOther = reason == ComplaintReason.OTHER;
         return switch (targetType) {
             case LOT -> isOther
-                    ? complaintRepository.existsByReasonAndCustomReasonAndTargetTypeAndTargetLot_Id(
-                    reason, customReason, targetType, targetId
+                    ? complaintRepository.existsByAuthorAndReasonAndCustomReasonAndTargetTypeAndTargetLot_IdAndStatus(
+                    author,
+                    reason,
+                    customReason,
+                    targetType,
+                    targetId,
+                    ComplaintStatus.PENDING
             )
-                    : complaintRepository.existsByReasonAndTargetTypeAndTargetLot_Id(
-                    reason, targetType, targetId
+                    : complaintRepository.existsByAuthorAndReasonAndTargetTypeAndTargetLot_IdAndStatus(
+                    author,
+                    reason,
+                    targetType,
+                    targetId,
+                    ComplaintStatus.PENDING
             );
             case USER -> isOther
-                    ? complaintRepository.existsByReasonAndCustomReasonAndTargetTypeAndTargetUser_Id(
-                    reason, customReason, targetType, targetId
+                    ? complaintRepository.existsByAuthorAndReasonAndCustomReasonAndTargetTypeAndTargetUser_IdAndStatus(
+                    author,
+                    reason,
+                    customReason,
+                    targetType,
+                    targetId,
+                    ComplaintStatus.PENDING
             )
-                    : complaintRepository.existsByReasonAndTargetTypeAndTargetUser_Id(
-                    reason, targetType, targetId
+                    : complaintRepository.existsByAuthorAndReasonAndTargetTypeAndTargetUser_IdAndStatus(
+                    author,
+                    reason,
+                    targetType,
+                    targetId,
+                    ComplaintStatus.PENDING
             );
             case MESSAGE -> throw new UnsupportedOperationException(
                     "Проверка жалоб на сообщения пока не реализована"

@@ -201,6 +201,7 @@ public class LotServiceImpl implements LotService {
         boolean filterByCurrentUser = isMine != null;
         boolean excludeCurrentUser = Boolean.FALSE.equals(isMine);
         Long currentUserId = currentUser != null ? currentUser.getId() : null;
+        boolean allowFrozenCurrentUser = Boolean.TRUE.equals(isMine) && currentUserId != null;
 
         return lotRepository.searchLots(
                 UserStatus.FROZEN,
@@ -215,6 +216,7 @@ public class LotServiceImpl implements LotService {
                 filterByCurrentUser,
                 excludeCurrentUser,
                 currentUserId,
+                allowFrozenCurrentUser,
                 filterByStatus,
                 statusesForQuery,
                 minCost,

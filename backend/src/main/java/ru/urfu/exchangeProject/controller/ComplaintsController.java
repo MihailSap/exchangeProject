@@ -10,22 +10,19 @@ import ru.urfu.exchangeProject.PathsConstants;
 import ru.urfu.exchangeProject.dto.BaseResponse;
 import ru.urfu.exchangeProject.dto.complaint.ComplaintCreateRequest;
 import ru.urfu.exchangeProject.dto.complaint.ComplaintShortResponse;
-import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
 import ru.urfu.exchangeProject.exception.customEx.UserNotFoundException;
-import ru.urfu.exchangeProject.exception.customEx.news.AccountFrozenException;
 import ru.urfu.exchangeProject.exception.customEx.news.BadRequestException;
 import ru.urfu.exchangeProject.exception.customEx.news.LotNotFoundException;
 import ru.urfu.exchangeProject.exception.customEx.news.RateLimitExceededException;
-import ru.urfu.exchangeProject.exception.globalEx.ForbiddenException;
 import ru.urfu.exchangeProject.model.complaint.Complaint;
 import ru.urfu.exchangeProject.model.complaint.ComplaintTargetType;
 import ru.urfu.exchangeProject.model.lot.Lot;
 import ru.urfu.exchangeProject.model.user.User;
-import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.service.AuthService;
 import ru.urfu.exchangeProject.service.ComplaintService;
 import ru.urfu.exchangeProject.service.LotService;
 import ru.urfu.exchangeProject.service.UserService;
+import ru.urfu.exchangeProject.utils.UserValidationUtils;
 
 @Tag(name = "Жалобы")
 @SecurityRequirement(name = "bearerAuth")
@@ -55,12 +52,8 @@ public class ComplaintsController {
     @PostMapping
     public BaseResponse<ComplaintShortResponse> create(@Valid @RequestBody ComplaintCreateRequest request) throws UserNotFoundException, LotNotFoundException {
         User authenticatedUser = authService.getAuthenticatedUser();
-        if(authenticatedUser.getStatus() == UserStatus.FROZEN){
-            throw new AccountFrozenException(authenticatedUser.getFrozenReason());
-        }
-        if(!authenticatedUser.isEmailConfirmed()){
-            throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
-        }
+        UserValidationUtils.validateUserStatus(authenticatedUser);
+        UserValidationUtils.validateEmailConfirmed(authenticatedUser);
 
         ComplaintTargetType requestTargetType = request.targetType();
         if((requestTargetType == ComplaintTargetType.USER && (request.targetUserId() == null
@@ -80,7 +73,13 @@ public class ComplaintsController {
         } else {
             targetId = null;
         }
-        boolean isDuplicatesExists = complaintService.exists(request.reason(), request.customReason(), requestTargetType, targetId);
+        boolean isDuplicatesExists = complaintService.exists(
+                authenticatedUser,
+                request.reason(),
+                request.customReason(),
+                requestTargetType,
+                targetId
+        );
         if(isDuplicatesExists){
             throw new BadRequestException();
         }

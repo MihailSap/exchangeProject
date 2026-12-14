@@ -15,6 +15,12 @@ public interface ComplaintService {
     Page<Complaint> getAll(ComplaintStatus status, int page, int perPage);
     Complaint create(ComplaintCreateRequest request, User author, Lot lot, User targetUser);
     Complaint process(Complaint complaint, User moderator, ComplaintProcessRequest request);
-    boolean exists(ComplaintReason reason, String customReason, ComplaintTargetType targetType, Long targetId);
+    boolean exists(
+            User author,
+            ComplaintReason reason,
+            String customReason,
+            ComplaintTargetType targetType,
+            Long targetId
+    );
     long countLast24Hours(User author);
 }

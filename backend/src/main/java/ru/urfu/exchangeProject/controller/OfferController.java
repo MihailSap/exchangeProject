@@ -30,6 +30,7 @@ import ru.urfu.exchangeProject.service.AuthService;
 import ru.urfu.exchangeProject.service.LotService;
 import ru.urfu.exchangeProject.service.OfferService;
 import ru.urfu.exchangeProject.model.offer.OfferDirection;
+import ru.urfu.exchangeProject.utils.UserValidationUtils;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -248,12 +249,8 @@ public class OfferController {
     }
 
     private void validateUser(User user) {
-        if(UserStatus.FROZEN.equals(user.getStatus())){
-            throw new AccountFrozenException(user.getFrozenReason());
-        }
-        if(!user.isEmailConfirmed()){
-            throw new EmailNotConfirmedException();
-        }
+        UserValidationUtils.validateUserStatus(user);
+        UserValidationUtils.validateEmailConfirmed(user);
     }
 
     private void validateRecipient(long offerRecipientId, long authenticatedUserId){

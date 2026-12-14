@@ -1,3 +1,4 @@
+
 package ru.urfu.exchangeProject.repository;
 
 import org.springframework.data.domain.Page;
@@ -23,7 +24,13 @@ public interface LotRepository extends JpaRepository<Lot, Long> {
                 SELECT l
                 FROM Lot l
                 JOIN l.user u
-                WHERE u.status <> :frozenStatus
+                WHERE (
+                    u.status <> :frozenStatus
+                    OR (
+                        :allowFrozenCurrentUser = true
+                        AND u.id = :currentUserId
+                    )
+                )
 
                       AND (
                           :q = ''
@@ -88,7 +95,13 @@ public interface LotRepository extends JpaRepository<Lot, Long> {
                 SELECT COUNT(l)
                 FROM Lot l
                 JOIN l.user u
-                WHERE u.status <> :frozenStatus
+                WHERE (
+                    u.status <> :frozenStatus
+                    OR (
+                        :allowFrozenCurrentUser = true
+                        AND u.id = :currentUserId
+                    )
+                )
 
                       AND (
                           :q = ''
@@ -163,6 +176,7 @@ public interface LotRepository extends JpaRepository<Lot, Long> {
             @Param("filterByCurrentUser") boolean filterByCurrentUser,
             @Param("excludeCurrentUser") boolean excludeCurrentUser,
             @Param("currentUserId") Long currentUserId,
+            @Param("allowFrozenCurrentUser") boolean allowFrozenCurrentUser,
             @Param("filterByStatus") boolean filterByStatus,
             @Param("statuses") List<LotStatus> statuses,
             @Param("minCost") BigDecimal minCost,

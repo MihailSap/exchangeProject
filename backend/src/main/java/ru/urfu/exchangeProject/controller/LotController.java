@@ -32,6 +32,7 @@ import ru.urfu.exchangeProject.model.lot.want.Want;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.service.*;
+import ru.urfu.exchangeProject.utils.UserValidationUtils;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -333,11 +334,7 @@ public class LotController {
     }
 
     private void validateUser(User user) {
-        if(UserStatus.FROZEN.equals(user.getStatus())){
-            throw new AccountFrozenException(user.getFrozenReason());
-        }
-        if(!user.isEmailConfirmed()){
-            throw new EmailNotConfirmedException();
-        }
+        UserValidationUtils.validateUserStatus(user);
+        UserValidationUtils.validateEmailConfirmed(user);
     }
 }

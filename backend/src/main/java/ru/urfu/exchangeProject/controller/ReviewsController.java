@@ -10,8 +10,6 @@ import ru.urfu.exchangeProject.PathsConstants;
 import ru.urfu.exchangeProject.dto.BaseResponse;
 import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
 import ru.urfu.exchangeProject.dto.review.*;
-import ru.urfu.exchangeProject.exception.customEx.news.AccountFrozenException;
-import ru.urfu.exchangeProject.exception.customEx.news.EmailNotConfirmedException;
 import ru.urfu.exchangeProject.exception.globalEx.ConflictException;
 import ru.urfu.exchangeProject.exception.globalEx.ForbiddenException;
 import ru.urfu.exchangeProject.mapper.ReviewMapper;
@@ -20,11 +18,11 @@ import ru.urfu.exchangeProject.model.offer.OfferStatus;
 import ru.urfu.exchangeProject.model.review.Review;
 import ru.urfu.exchangeProject.model.review.ReviewComment;
 import ru.urfu.exchangeProject.model.user.User;
-import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.service.AuthService;
 import ru.urfu.exchangeProject.service.OfferService;
 import ru.urfu.exchangeProject.service.ReviewCommentService;
 import ru.urfu.exchangeProject.service.ReviewService;
+import ru.urfu.exchangeProject.utils.UserValidationUtils;
 
 import java.time.Instant;
 
@@ -59,12 +57,9 @@ public class ReviewsController {
     @PostMapping
     public BaseResponse<ReviewResponse> create(@RequestBody @Valid ReviewCreateRequest reviewCreateRequest){
         User authenticatedUser = authService.getAuthenticatedUser();
-        if(authenticatedUser.getStatus() == UserStatus.FROZEN){
-            throw new AccountFrozenException(authenticatedUser.getFrozenReason());
-        }
-        if(!authenticatedUser.isEmailConfirmed()){
-            throw new EmailNotConfirmedException();
-        }
+        UserValidationUtils.validateUserStatus(authenticatedUser);
+        UserValidationUtils.validateEmailConfirmed(authenticatedUser);
+
         Offer offer = offerService.getById(reviewCreateRequest.offerId());
         if (offer.getStatus() != OfferStatus.COMPLETED) {
             throw new ConflictException(ErrorCode.INVALID_STATUS_TRANSITION);
@@ -88,9 +83,8 @@ public class ReviewsController {
     public BaseResponse<ReviewResponse> update(
             @PathVariable("id") Long id, @RequestBody @Valid ReviewUpdateRequest reviewUpdateRequest){
         User authenticatedUser = authService.getAuthenticatedUser();
-        if(authenticatedUser.getStatus() == UserStatus.FROZEN){
-            throw new AccountFrozenException(authenticatedUser.getFrozenReason());
-        }
+        UserValidationUtils.validateUserStatus(authenticatedUser);
+
         Review review = reviewService.getById(id);
         validateAccess(authenticatedUser, review);
 
@@ -111,9 +105,8 @@ public class ReviewsController {
     @DeleteMapping("/{id}")
     public BaseResponse<ReviewResponse> delete(@PathVariable("id") Long id){
         User authenticatedUser = authService.getAuthenticatedUser();
-        if(authenticatedUser.getStatus() == UserStatus.FROZEN){
-            throw new AccountFrozenException(authenticatedUser.getFrozenReason());
-        }
+        UserValidationUtils.validateUserStatus(authenticatedUser);
+
         Review review = reviewService.getById(id);
         validateAccess(authenticatedUser, review);
 
@@ -127,12 +120,11 @@ public class ReviewsController {
     public BaseResponse<ReviewCommentResponse> createComment(@PathVariable("id") Long id,
             @Valid @RequestBody ReviewCommentCreateRequest request){
         User authenticatedUser = authService.getAuthenticatedUser();
-        if(authenticatedUser.getStatus() == UserStatus.FROZEN){
-            throw new AccountFrozenException(authenticatedUser.getFrozenReason());
-        }
+        UserValidationUtils.validateUserStatus(authenticatedUser);
+        UserValidationUtils.validateEmailConfirmed(authenticatedUser);
 
         Review review = reviewService.getById(id);
-        if(!authenticatedUser.equals(review.getOffer().getRecipient())) {
+        if(!authenticatedUser.equals(review.getRecipient())) {
             throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
         }
 

@@ -1,3 +1,4 @@
+
 package ru.urfu.exchangeProject.repository;
 
 import org.springframework.data.domain.Page;
@@ -14,30 +15,39 @@ import java.time.Instant;
 
 @Repository
 public interface ComplaintRepository extends JpaRepository<Complaint, Long> {
-    boolean existsByReasonAndTargetTypeAndTargetLot_Id(
+
+    boolean existsByAuthorAndReasonAndTargetTypeAndTargetLot_IdAndStatus(
+            User author,
             ComplaintReason reason,
             ComplaintTargetType targetType,
-            Long targetLotId
+            Long targetLotId,
+            ComplaintStatus status
     );
 
-    boolean existsByReasonAndCustomReasonAndTargetTypeAndTargetLot_Id(
+    boolean existsByAuthorAndReasonAndCustomReasonAndTargetTypeAndTargetLot_IdAndStatus(
+            User author,
             ComplaintReason reason,
             String customReason,
             ComplaintTargetType targetType,
-            Long targetLotId
+            Long targetLotId,
+            ComplaintStatus status
     );
 
-    boolean existsByReasonAndTargetTypeAndTargetUser_Id(
+    boolean existsByAuthorAndReasonAndTargetTypeAndTargetUser_IdAndStatus(
+            User author,
             ComplaintReason reason,
             ComplaintTargetType targetType,
-            Long targetUserId
+            Long targetUserId,
+            ComplaintStatus status
     );
 
-    boolean existsByReasonAndCustomReasonAndTargetTypeAndTargetUser_Id(
+    boolean existsByAuthorAndReasonAndCustomReasonAndTargetTypeAndTargetUser_IdAndStatus(
+            User author,
             ComplaintReason reason,
             String customReason,
             ComplaintTargetType targetType,
-            Long targetUserId
+            Long targetUserId,
+            ComplaintStatus status
     );
 
     long countByAuthorAndCreatedAtGreaterThanEqual(User author, Instant createdAt);

@@ -91,8 +91,14 @@ public class ReviewServiceImpl implements ReviewService {
     @Transactional
     @Override
     public Review update(Review review, ReviewUpdateRequest reviewUpdateRequest) {
-        review.setRating(reviewUpdateRequest.rating());
-        review.setText(reviewUpdateRequest.text());
+        Short rating = reviewUpdateRequest.rating();
+        if(rating != null){
+            review.setRating(rating);
+        }
+        String text = reviewUpdateRequest.text();
+        if(text != null){
+            review.setText(text);
+        }
         review.setUpdatedAt(Instant.now());
         return reviewRepository.save(review);
     }

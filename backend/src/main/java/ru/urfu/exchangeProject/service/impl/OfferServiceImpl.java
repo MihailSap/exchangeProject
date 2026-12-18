@@ -193,4 +193,18 @@ public class OfferServiceImpl implements OfferService {
 
         return offerRepository.save(managedOffer);
     }
+
+    @Transactional
+    @Override
+    public void rejectOffersByLot(List<OfferItem> offerItems){
+        if(!offerItems.isEmpty()) {
+            for(OfferItem offerItem : offerItems){
+                Offer offer = offerItem.getOffer();
+                OfferStatus offerStatus = offer.getStatus();
+                if(offerStatus == OfferStatus.SENT || offerStatus == OfferStatus.VIEWED){
+                    reject(offer);
+                }
+            }
+        }
+    }
 }

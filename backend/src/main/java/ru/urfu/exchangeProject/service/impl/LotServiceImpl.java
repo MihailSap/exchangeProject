@@ -12,26 +12,19 @@ import org.springframework.web.multipart.MultipartFile;
 import ru.urfu.exchangeProject.dto.lot.LotCreateRequest;
 import ru.urfu.exchangeProject.dto.lot.LotUpdateRequest;
 import ru.urfu.exchangeProject.dto.lot.want.WantCreateRequest;
-import ru.urfu.exchangeProject.exception.customEx.news.BadRequestException;
-import ru.urfu.exchangeProject.exception.customEx.news.CategoryNotFound;
-import ru.urfu.exchangeProject.exception.customEx.news.LotNotFoundException;
+import ru.urfu.exchangeProject.exception.customEx.news.*;
 import ru.urfu.exchangeProject.model.category.Category;
 import ru.urfu.exchangeProject.model.lot.*;
+import ru.urfu.exchangeProject.model.lot.want.Want;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.repository.LotRepository;
-import ru.urfu.exchangeProject.service.CategoryService;
-import ru.urfu.exchangeProject.service.LotPhotoService;
-import ru.urfu.exchangeProject.service.LotService;
-import ru.urfu.exchangeProject.service.WantService;
+import ru.urfu.exchangeProject.service.*;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 @Service
 public class LotServiceImpl implements LotService {
@@ -422,6 +415,35 @@ public class LotServiceImpl implements LotService {
                 LotStatus.MODERATION,
                 pageable
         );
+    }
+
+    @Transactional
+    @Override
+    public void deletePhoto(Lot lot, LotPhoto lotPhoto) {
+        lot.getLotPhotoDataList().removeIf(
+                photo -> Objects.equals(photo.getId(), lotPhoto.getId())
+        );
+
+        lotPhotoService.delete(lotPhoto);
+        updateAfterAttachmentDeletion(lot);
+    }
+
+    @Transactional
+    @Override
+    public void deleteWant(Lot lot, Want want) {
+        lot.getWants().removeIf(
+                item -> Objects.equals(item.getId(), want.getId())
+        );
+
+        wantService.delete(want);
+        updateAfterAttachmentDeletion(lot);
+    }
+
+    private void updateAfterAttachmentDeletion(Lot lot) {
+        lot.setRejectReason(null);
+        lot.setStatus(LotStatus.MODERATION);
+        lot.setUpdatedAt(Instant.now());
+        lotRepository.save(lot);
     }
 
     private Instant getExpiresAt(Instant now){

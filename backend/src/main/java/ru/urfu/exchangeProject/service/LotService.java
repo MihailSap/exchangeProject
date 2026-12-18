@@ -5,10 +5,10 @@ import ru.urfu.exchangeProject.dto.lot.LotCreateRequest;
 import ru.urfu.exchangeProject.dto.lot.LotUpdateRequest;
 import ru.urfu.exchangeProject.exception.customEx.news.CategoryNotFound;
 import ru.urfu.exchangeProject.exception.customEx.news.LotNotFoundException;
-import ru.urfu.exchangeProject.model.lot.DeliveryMethod;
-import ru.urfu.exchangeProject.model.lot.Lot;
-import ru.urfu.exchangeProject.model.lot.LotStatus;
-import ru.urfu.exchangeProject.model.lot.LotType;
+import ru.urfu.exchangeProject.exception.customEx.news.LotPhotoNotFoundException;
+import ru.urfu.exchangeProject.exception.customEx.news.WantNotFoundException;
+import ru.urfu.exchangeProject.model.lot.*;
+import ru.urfu.exchangeProject.model.lot.want.Want;
 import ru.urfu.exchangeProject.model.user.User;
 
 import java.math.BigDecimal;
@@ -55,4 +55,8 @@ public interface LotService {
     Lot updateToModeration(Lot lot);
 
     Lot updateToCompleted(Lot lot);
+
+    void deletePhoto(Lot lot, LotPhoto lotPhoto);
+
+    void deleteWant(Lot lot, Want want);
 }

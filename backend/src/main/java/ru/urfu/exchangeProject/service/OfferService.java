@@ -6,6 +6,7 @@ import ru.urfu.exchangeProject.exception.customEx.news.LotNotFoundException;
 import ru.urfu.exchangeProject.model.lot.Lot;
 import ru.urfu.exchangeProject.model.offer.Offer;
 import ru.urfu.exchangeProject.model.offer.OfferDirection;
+import ru.urfu.exchangeProject.model.offer.OfferItem;
 import ru.urfu.exchangeProject.model.offer.OfferStatus;
 import ru.urfu.exchangeProject.model.user.User;
 
@@ -39,4 +40,6 @@ public interface OfferService {
     Offer fail(Offer offer);
 
     Offer complete(Offer offer, User authenticatedUser);
+
+    void rejectOffersByLot(List<OfferItem> offerItems);
 }

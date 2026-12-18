@@ -48,6 +48,7 @@ public class LotController {
     private final LotPhotoService lotPhotoService;
     private final LotMapper lotMapper;
     private final ReviewService reviewService;
+    private final OfferService offerService;
 
     @Autowired
     public LotController(
@@ -56,7 +57,8 @@ public class LotController {
             WantService wantService,
             LotPhotoService lotPhotoService,
             LotMapper lotMapper,
-            ReviewService reviewService
+            ReviewService reviewService,
+            OfferService offerService
     ) {
         this.authService = authService;
         this.lotService = lotService;
@@ -64,6 +66,7 @@ public class LotController {
         this.lotPhotoService = lotPhotoService;
         this.lotMapper = lotMapper;
         this.reviewService = reviewService;
+        this.offerService = offerService;
     }
 
     @Operation(description = "Получение лота по id")
@@ -263,6 +266,7 @@ public class LotController {
         if(lot.getStatus() == LotStatus.DELETED || lot.getStatus() == LotStatus.COMPLETED){
             throw new LotConflictException();
         }
+        offerService.rejectOffersByLot(lot.getOffers());
         lotService.softDelete(lot);
     }
 
@@ -299,12 +303,12 @@ public class LotController {
         validateOwner(user, lot.getUser());
 
         LotPhoto lotPhoto = lotPhotoService.getById(photoId);
-        if(!lot.equals(lotPhoto.getLot()) || lot.getLotPhotoDataList().size() <= 1
-                || lot.getStatus() == LotStatus.IN_EXCHANGE || lot.getStatus() == LotStatus.COMPLETED){
+        if(!lot.equals(lotPhoto.getLot()) || lot.getLotPhotoDataList().size() <= 1){
             throw new LotConflictException();
         }
-        lotPhotoService.delete(lotPhoto);
-        lotService.updateToModeration(lot);
+        validateLotStatus(lot);
+
+        lotService.deletePhoto(lot, lotPhoto);
     }
 
     @Operation(description = "Удаление пожелания из лота")
@@ -319,12 +323,12 @@ public class LotController {
         validateOwner(user, lot.getUser());
 
         Want want = wantService.getById(wantId);
-        if(!lot.equals(want.getLot()) || lot.getWants().size() <= 1
-                || lot.getStatus() == LotStatus.IN_EXCHANGE || lot.getStatus() == LotStatus.COMPLETED){
+        if(!lot.equals(want.getLot()) || lot.getWants().size() <= 1){
             throw new LotConflictException();
         }
-        wantService.delete(want);
-        lotService.updateToModeration(lot);
+        validateLotStatus(lot);
+
+        lotService.deleteWant(lot, want);
     }
 
     private void validateOwner(User authenticatedUser, User owner) {
@@ -336,5 +340,14 @@ public class LotController {
     private void validateUser(User user) {
         UserValidationUtils.validateUserStatus(user);
         UserValidationUtils.validateEmailConfirmed(user);
+    }
+
+    private void validateLotStatus(Lot lot){
+        if (lot.getStatus() == LotStatus.IN_EXCHANGE
+                || lot.getStatus() == LotStatus.COMPLETED
+                || lot.getStatus() == LotStatus.DELETED
+        ){
+            throw new LotConflictException();
+        }
     }
 }

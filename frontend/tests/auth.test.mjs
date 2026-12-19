@@ -1573,6 +1573,32 @@ test("profile lot list uses the real owner and status filters and isolates authe
   assert.equal(calls, 2);
 });
 
+test("own lot lists use is_mine and accept only the authenticated owner's lots", async () => {
+  let calls = 0;
+  const env = environment(async (url, options) => {
+    calls++;
+    const params = new URL(url).searchParams;
+    assert.equal(params.get("is_mine"), "true");
+    assert.equal(params.has("by_user"), false);
+    assert.ok(options.headers.has("Authorization"));
+
+    return Response.json({
+      data: [{ ...lot, owner: { ...lot.owner, id: calls === 1 ? 2 : 1 } }],
+      meta: { page: 1, per_page: 12, total: 1 },
+    });
+  });
+
+  const lot = env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0];
+  env.load("@/src/entities/session/model/session").writeSession({ ...session, user: { ...session.user, status: "FROZEN" } });
+  const { getLotList } = env.load("@/src/entities/lot/api/lot-list-api");
+  const query = { is_mine: true, statuses: ["ACTIVE"], page: 1, per_page: 12 };
+
+  await assert.rejects(getLotList(query), { status: 401 });
+  await assert.rejects(getLotList(query, 1), { status: 502 });
+  assert.equal((await getLotList(query, 1)).lots[0].owner.id, 1);
+  assert.equal(calls, 2);
+});
+
 test("server profile role overrides a stale administrative token and rejects unknown roles", async () => {
   let role = "USER";
   const env = environment(async () => Response.json({ data: { ...session.user, email_confirmed: true, role, review_statistics: { rating: null, reviews_count: 0 } } }));
@@ -2133,7 +2159,8 @@ test("notification feed preserves server text, guards links and marks only serve
   assert.equal(page.items[0].type, "LOT_REJECTED");
   assert.equal(notificationText(page.items[0]).title, "Текст сервера");
   assert.equal(notificationHref(page.items[0]), "/profile");
-  assert.equal(notificationHref({ ...page.items[0], href: "/profile?section=reviews#review-8" }), "/profile");
+  assert.equal(notificationHref({ ...page.items[0], href: "/profile?section=reviews#review-8" }), "/profile?section=reviews#review-8");
+  assert.equal(notificationHref({ ...page.items[0], href: "/chats/5#message-12" }), "/chats?chat=5&message=12");
   await readServerNotifications(page.items[0].serverId);
   await readServerNotifications();
   assert.deepEqual(requests.map(({ data }) => data), [undefined, { notification_ids: [8] }, { all: true }]);
@@ -2190,6 +2217,36 @@ test("received reviews validate the recipient and expose server pagination", asy
   await assert.rejects(getReceivedReviewPage(1, 2), { status: 502 });
 });
 
+test("review operations use the existing server contracts including comment author_id", async () => {
+  const review = { id: 21, authorId: 1, recipientId: 2, lotId: 9, offerId: 42, rating: 5, text: "Спасибо", createdAt: "2026-12-01T10:00:00Z", lockedAt: "2026-12-02T10:00:00Z" };
+  const calls = [];
+  const env = environment(async (url, options) => {
+    const path = new URL(url).pathname;
+    calls.push([path, options.method]);
+    if (path.endsWith("/comments")) {
+      assert.deepEqual(JSON.parse(options.body), { text: "Спасибо за отзыв" });
+
+      return Response.json({ data: { id: 22, author_id: 2, review_id: 21, text: "Спасибо за отзыв", createdAt: review.createdAt } });
+    }
+
+    if (options.method === "PATCH") {
+      assert.deepEqual(JSON.parse(options.body), { rating: 4, text: "Обновлено" });
+
+      return Response.json({ data: { ...review, rating: 4, text: "Обновлено" } });
+    }
+
+    return Response.json({ data: review });
+  });
+
+  env.load("@/src/entities/session/model/session").writeSession(session);
+  const api = env.load("@/src/entities/review");
+  assert.equal((await api.getReview(21)).offerId, 42);
+  assert.equal((await api.updateReview(21, 4, "Обновлено")).rating, 4);
+  assert.equal((await api.createReviewComment(21, "Спасибо за отзыв")).authorId, 2);
+  await api.deleteReview(21);
+  assert.deepEqual(calls.map(([path]) => path), ["/api/v1/reviews/21", "/api/v1/reviews/21", "/api/v1/reviews/21/comments", "/api/v1/reviews/21"]);
+});
+
 test("offer loads each active lot once and leaves unavailable lots without details", async () => {
   const calls = [];
   let targetStatus = "ACTIVE";
@@ -2219,9 +2276,9 @@ test("offer loads each active lot once and leaves unavailable lots without detai
   assert.deepEqual(calls, [27, 13, 15, 16, 27, 13, 15, 16]);
 
   for (const status of ["ACCEPTED", "HALF_COMPLETED", "COMPLETED"])
-    assert.equal((await loadActiveOfferLots({ ...offer, status })).cards.size, 0);
+    assert.deepEqual([...(await loadActiveOfferLots({ ...offer, status })).cards.keys()], [27, 13]);
 
-  assert.equal(calls.length, 8);
+  assert.equal(calls.length, 20);
 });
 
 test("offer lot detail errors preserve the server message and other active cards", async () => {
@@ -2266,4 +2323,88 @@ test("chat states guard archive, confirmation, and resuming a failed exchange", 
     assert.equal(describeChat({ ...chat, resumed: true }).archived, false);
     assert.equal(canPropose({ ...chat, resumed: true }), true);
   }
+});
+
+test("complaint source switches API requests without forwarding local targets or losing attachments", async () => {
+  const calls = [];
+  const env = environment(async (url, options) => {
+    calls.push({ path: new URL(url).pathname, body: JSON.parse(options.body) });
+
+    return Response.json({ data: { id: 21, status: "PENDING" } });
+  });
+
+  const { dataSources } = env.load("@/src/shared/config/data-sources");
+  assert.equal(dataSources.complaints, "mock");
+  assert.equal(env.load("@/src/entities/complaint/api/complaint-api").listComplaints,
+    env.load("@/src/entities/complaint/api/local-complaint-api").listComplaints);
+  dataSources.complaints = "api";
+  env.storage.set("exchange.auth.session", JSON.stringify(session));
+  const { submitComplaint } = env.load("@/src/entities/complaint/api/complaint-api");
+  const input = {
+    target: { type: "LOT", id: "14", label: "Лот", subject: { id: "2", name: "Владелец" } },
+    reporter: { id: "1", name: "Автор" },
+    reason: "OTHER", comment: "Нарушение правил", photos: [],
+  };
+
+  await submitComplaint(input);
+  assert.deepEqual(calls, [{
+    path: "/api/v1/complaints",
+    body: {
+      target_type: "LOT", target_lot_id: 14, target_user_id: null, target_message_id: null,
+      reason: "OTHER", custom_reason: "Нарушение правил", comment: "Нарушение правил", attachment_urls: [],
+    },
+  }]);
+  await assert.rejects(submitComplaint({ ...input, target: { ...input.target, id: "chat-laptop" } }),
+    /Объект недоступен/);
+  await assert.rejects(submitComplaint({ ...input, photos: [{ id: "photo", name: "photo.png", source: new Blob(["image"], { type: "image/png" }) }] }),
+    /Не удалось прикрепить фотографии/);
+  assert.equal(calls.length, 1);
+});
+
+test("server complaint queue reads Spring pages and sends moderator decisions with actual target IDs", async () => {
+  const calls = [];
+  const author = { id: 1, name: "Заявитель" };
+  const owner = { id: 2, name: "Владелец" };
+  const row = {
+    id: 21, author, targetType: "LOT", targetLot: { id: 14, title: "Лот", user: owner, lotPhotoList: [] },
+    reason: "SPAM", comment: "", status: "PENDING", createdAt: "2026-12-19T10:00:00Z", attachments: [],
+  };
+
+  const env = environment(async (url, options) => {
+    const address = new URL(url);
+    calls.push({ path: address.pathname, query: address.search, body: options.body ? JSON.parse(options.body) : undefined });
+    if (options.method === "POST") return new Response(null, { status: 204 });
+
+    const page = Number(address.searchParams.get("page"));
+
+    return Response.json({
+      number: page - 1, totalPages: 2,
+      content: page === 1 ? [row] : [{ ...row, id: 22, targetType: "USER", targetUser: owner }],
+    });
+  });
+
+  env.load("@/src/shared/config/data-sources").dataSources.complaints = "api";
+  env.storage.set("exchange.auth.session", JSON.stringify(session));
+  const api = env.load("@/src/entities/complaint/api/complaint-api");
+  const complaints = await api.listComplaints();
+  assert.equal(complaints.length, 2);
+  assert.equal(complaints[0].target.href, "/lots/14");
+  assert.equal(complaints[1].target.href, "/users/2");
+  await api.resolveComplaint(complaints[0], {
+    moderator: author, status: "ACCEPTED", at: Date.now(), note: "Причина",
+    actions: ["HIDE_LOT", "WARN_USER"],
+  });
+  assert.deepEqual(calls[2], {
+    path: "/api/v1/moderation/complaints/21/process", query: "",
+    body: {
+      action: "ACCEPT", moderator_comment: "Причина",
+      actions: [{ type: "HIDE_LOT", lot_id: 14, user_id: null }, { type: "WARN_USER", lot_id: null, user_id: 2 }],
+    },
+  });
+  assert.equal(calls[0].query, "?page=1&per_page=100");
+  assert.equal(calls[1].query, "?page=2&per_page=100");
+
+  const broken = environment(async () => new Response("{invalid", { status: 200 }));
+  broken.load("@/src/shared/config/data-sources").dataSources.complaints = "api";
+  await assert.rejects(broken.load("@/src/entities/complaint/api/complaint-api").listComplaints(), /Не удалось загрузить жалобы/);
 });

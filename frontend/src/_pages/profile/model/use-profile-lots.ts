@@ -22,7 +22,7 @@ const ownStatuses: Record<CountedStatus, readonly [LotStatus, ...LotStatus[]]> =
 
 function getProfileLots(id: number, own: boolean, filter: CountedStatus, page: number) {
   return getLotList({
-    by_user: id,
+    ...(own ? { is_mine: true } : { by_user: id }),
     statuses: own ? ownStatuses[filter] : ownStatuses.ACTIVE,
     page,
     per_page: pageSize,

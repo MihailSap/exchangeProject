@@ -13,6 +13,7 @@ import { useChatOffer } from "../model/use-chat-offer";
 import { useChatAlerts, useChats } from "../model/use-chats";
 
 import { describeChat, getChatLot, unreadCount } from "@/src/entities/chat";
+import { useSession } from "@/src/entities/session";
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
 import { Icon } from "@/src/shared/ui/icon";
 import { Loading } from "@/src/shared/ui/loading";
@@ -30,6 +31,7 @@ function Failure({ error, retry }: { error: string; retry: () => void }) {
 
 function Workspace({ account }: { account: number }) {
   const router = useRouter();
+  const { user } = useSession();
   const params = useSearchParams();
   const { chats, failure, retry } = useChats(account);
   const [search, setSearch] = useState("");
@@ -39,7 +41,7 @@ function Workspace({ account }: { account: number }) {
   const lotId = requested || offerId ? null : params.get("lot");
   const fixturePartner = lotId ? getChatLot(lotId)?.partner.id : undefined;
   const byLot = lotId ? chats?.find((chat) => chat.lot.id === lotId && (!fixturePartner || chat.partner.id === fixturePartner)) : undefined;
-  const { result, retry: retryLot } = useChatLot(account, lotId, byLot);
+  const { result, retry: retryLot } = useChatLot(account, user?.status === "FROZEN" ? null : lotId, byLot);
   const byId = requested ? chats?.find((chat) => chat.id === requested) : byLot;
   const folderKey = params.get("folder") === "archive" ? "archive" : "active";
   const defaultFolder = chats?.filter((chat) => describeChat(chat).archived === (folderKey === "archive"));
@@ -63,7 +65,8 @@ function Workspace({ account }: { account: number }) {
 
   useEffect(() => {
     if (chats && requested && !explicit) router.replace("/");
-  }, [chats, requested, explicit, router]);
+    else if (chats && lotId && user?.status === "FROZEN" && !byLot) router.replace("/chats");
+  }, [chats, requested, explicit, router, lotId, byLot, user?.status]);
 
   if (failure && !chats) return <Failure error={failure} retry={retry} />;
 
@@ -102,6 +105,7 @@ function Workspace({ account }: { account: number }) {
           key={selected.id}
           account={account}
           chat={selected}
+          messageId={params.get("message") ?? undefined}
           mobileOpen={mobileOpen}
           backHref={archived ? "/chats?folder=archive" : "/chats"}
         />

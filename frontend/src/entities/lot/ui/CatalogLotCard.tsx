@@ -13,7 +13,7 @@ export function CatalogLotCard({
   exchange = false,
   href,
 }: {
-  item: Pick<CatalogItem, "id" | "title" | "image" | "category" | "region" | "cost">;
+  item: Pick<CatalogItem, "id" | "title"> & Partial<Pick<CatalogItem, "image" | "category" | "region" | "cost">>;
   spacious?: boolean;
   eager?: boolean;
   exchange?: boolean;
@@ -33,10 +33,10 @@ export function CatalogLotCard({
       ) : <span className={styles.photo}>Фотографий пока нет</span>}
       <span className={styles.body}>
         <strong className={styles.title}>{item.title}</strong>
-        <span className={styles.meta}>
-          {item.category} · {item.region}
-        </span>
-        <strong className={styles.price}>{item.cost.toLocaleString("ru-RU")} ₽</strong>
+        {(item.category || item.region) && (
+          <span className={styles.meta}>{[item.category, item.region].filter(Boolean).join(" · ")}</span>
+        )}
+        {item.cost !== undefined && <strong className={styles.price}>{item.cost.toLocaleString("ru-RU")} ₽</strong>}
       </span>
     </>
   );

@@ -15,10 +15,9 @@ import type { LocalOffer, OfferAction } from "@/src/entities/offer";
 import type { AuthUser } from "@/src/entities/session";
 
 import { CatalogLotCard } from "@/src/entities/lot/ui";
-import { changeLocalOffer, exampleMessage, getLocalOffer, localOfferPath, offerReferenceLinks, offerStage, previewOffer, serverOffers } from "@/src/entities/offer";
+import { changeLocalOffer, exampleMessage, getLocalOffer, localOfferPath, offerReferenceLinks, offerResultDate, offerStage, previewOffer, serverOffers } from "@/src/entities/offer";
 import { useOfferFeedback } from "@/src/features/offer-flow";
 import { ApiError } from "@/src/shared/api/client";
-import { dataSources } from "@/src/shared/config/data-sources";
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
 import { Icon } from "@/src/shared/ui/icon";
 import { Loading } from "@/src/shared/ui/loading";
@@ -63,8 +62,37 @@ function Details({ id, user, stage }: { id: number; user: AuthUser; stage: Stage
     };
   }, [id, user.id, stage, attempt, router, report]);
 
-  const canReview = dataSources.reviews === "mock";
   const canAct = user.status === "ACTIVE" && Boolean(user.emailConfirmed);
+  const canFinish = Boolean(user.emailConfirmed) && (user.status === "ACTIVE" || user.status === "FROZEN");
+
+  useEffect(() => {
+    if (!offer || action || ["COMPLETED", "REJECTED", "CANCELLED"].includes(offer.status)) return;
+
+    let active = true;
+
+    async function refreshQuietly() {
+      if (document.visibilityState !== "visible") return;
+
+      try {
+        const result = await getLocalOffer(user.id, id);
+        if (!active) return;
+
+        if (offerStage(result.status) !== stage) router.replace(localOfferPath(id, result.status));
+        else setOffer((current) => JSON.stringify(current) === JSON.stringify(result) ? current : result);
+      } catch {
+        return;
+      }
+    }
+
+    const timer = window.setInterval(() => void refreshQuietly(), 3_000);
+    window.addEventListener("focus", refreshQuietly);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshQuietly);
+    };
+  }, [offer?.status, action, id, router, stage, user.id]);
 
   function refresh() {
     setError(undefined);
@@ -73,7 +101,7 @@ function Details({ id, user, stage }: { id: number; user: AuthUser; stage: Stage
   }
 
   async function submit(next: OfferAction) {
-    if (!canAct || action) return;
+    if (!(next === "complete" || next === "fail" ? canFinish : canAct) || action) return;
 
     setAction(next);
     try {
@@ -109,6 +137,7 @@ function Details({ id, user, stage }: { id: number; user: AuthUser; stage: Stage
   const closed = stage === "closed";
   const completed = offer.status === "COMPLETED";
   const rejected = offer.status === "REJECTED";
+  const resultDate = offerResultDate(offer);
   const half = offer.status === "HALF_COMPLETED";
   const title = pending
     ? preview.incoming ? "Предложение на ваш лот" : "Ваше предложение"
@@ -178,20 +207,25 @@ function Details({ id, user, stage }: { id: number; user: AuthUser; stage: Stage
                 ? "Обе стороны подтвердили обмен" : "Вы договорились об обмене"}
               </strong>
               <p>{closed ? "Передачи лотов по этому предложению не будет." : completed
-                ? canReview ? "Вы можете поделиться впечатлениями об обмене." : "Обмен подтверждён обеими сторонами." : half
+                ? "Вы можете поделиться впечатлениями об обмене." : half
                   ? "Подтверждение одной стороны получено." : "Подтвердите обмен после встречи."}
               </p>
+              {(closed || completed) && (
+                <p>
+                  {completed ? "Дата завершения" : rejected ? "Дата отклонения" : "Дата отмены"}: {resultDate ? <time dateTime={resultDate}>{new Date(resultDate).toLocaleString("ru-RU")}</time> : "—"}
+                </p>
+              )}
             </div>
           </section>
           <div className={styles.outcome}>
-            {completed && canAct && canReview ? <OfferReview offerId={id} viewerId={user.id} alreadyReviewed={Boolean(offer.review)} partner={preview.partner} partnerHref={links.partner} /> : (
+            {completed && canAct ? <OfferReview offer={offer} local viewerId={user.id} alreadyReviewed={Boolean(offer.review)} partner={preview.partner} partnerHref={links.partner} /> : (
               <section className={styles.panel}>
                 <h2>{closed ? "Участник предложения" : completed ? "Участник обмена" : "Подтверждение обмена"}</h2>
                 <div className={styles.partnerPanel}>
                   <OfferPartner partner={preview.partner} href={links.partner} />
                 </div>
                 {closed && <Link className={styles.primary} href="/catalog">Перейти в каталог</Link>}
-                {!closed && !completed && canAct && (
+                {!closed && !completed && canFinish && (
                   <>
                     {!offer.confirmedByViewer && (
                       <button type="button" className={styles.primary} disabled={Boolean(action)} onClick={() => void submit("complete")}>

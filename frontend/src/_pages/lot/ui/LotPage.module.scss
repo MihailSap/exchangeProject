@@ -487,3 +487,39 @@
     flex-basis: 100%;
   }
 }
+
+.summaryFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.summaryFooter .note {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.summaryFooter > button {
+  flex: 0 1 auto;
+  max-width: 50%;
+  justify-content: flex-end;
+  padding-inline: 0;
+  text-align: right;
+}
+
+.rejection {
+  margin-bottom: 20px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  overflow-wrap: anywhere;
+}
+
+.rejection p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}

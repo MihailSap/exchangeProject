@@ -65,6 +65,8 @@ export async function getNotificationPage(page: number) {
       title: isNonEmptyString(value.title) ? value.title : "Уведомление",
       text: typeof value.text === "string" ? value.text : "",
       href: typeof value.link === "string" ? value.link : null,
+      acknowledged: typeof value.acknowledged === "boolean" ? value.acknowledged : undefined,
+      priority: typeof value.priority === "string" ? value.priority.toUpperCase() : undefined,
     };
   });
 

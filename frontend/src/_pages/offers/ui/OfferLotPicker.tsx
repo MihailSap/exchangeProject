@@ -30,7 +30,7 @@ export function OfferLotPicker({ viewerId, chosen, onSelect, onClose }: {
 
   useEffect(() => {
     let active = true;
-    void getLotList({ by_user: viewerId, statuses: ["ACTIVE"], page, per_page: perPage }, viewerId).then(({ lots, total }) => {
+    void getLotList({ is_mine: true, statuses: ["ACTIVE"], page, per_page: perPage }, viewerId).then(({ lots, total }) => {
       if (!active) return;
 
       setState((previous) => ({

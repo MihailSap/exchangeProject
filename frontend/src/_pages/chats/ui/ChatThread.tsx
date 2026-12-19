@@ -10,19 +10,22 @@ import styles from "./ChatWorkspace.module.scss";
 import type { Chat, ChatAction, ChatLot } from "@/src/entities/chat";
 
 import { changeChatOffer, describeChat, markChatRead, proposeExchange, sendMessage, unreadCount } from "@/src/entities/chat";
-import { readSession } from "@/src/entities/session";
+import { readSession, useSession } from "@/src/entities/session";
 import { Avatar } from "@/src/shared/ui/avatar";
 import { Icon } from "@/src/shared/ui/icon";
 import { Modal } from "@/src/shared/ui/modal";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
 
-export function ChatThread({ account, chat, mobileOpen, backHref }: {
+export function ChatThread({ account, chat, mobileOpen, backHref, messageId }: {
   account: number;
   chat: Chat;
   mobileOpen: boolean;
   backHref: string;
+  messageId?: string;
 }) {
   const { notify } = useToast();
+  const { user } = useSession();
+  const writable = user?.id === account && user.status === "ACTIVE" && user.emailConfirmed === true;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [proposing, setProposing] = useState(false);
   const title = useRef<HTMLAnchorElement>(null);
@@ -59,15 +62,15 @@ export function ChatThread({ account, chat, mobileOpen, backHref }: {
     };
   }, [account, id, lastUnread, mobileOpen, notify]);
 
-  function checkSession() {
+  function checkSession(finish = false) {
     const user = readSession()?.user;
-    if (user?.id !== account || user.status !== "ACTIVE" || !user.emailConfirmed)
+    if (user?.id !== account || (user.status !== "ACTIVE" && !(finish && user.status === "FROZEN")) || !user.emailConfirmed)
       throw new Error("У вас нет доступа к переписке.");
   }
 
   async function act(action: ChatAction) {
     try {
-      checkSession();
+      checkSession(action === "confirm" || action === "fail");
       await changeChatOffer(account, id, action);
       notify({ kind: "success", title: action === "resume" ? "Переписка возобновлена" : "Статус обмена обновлён" });
 
@@ -96,6 +99,7 @@ export function ChatThread({ account, chat, mobileOpen, backHref }: {
   const details = (
     <ChatDetails
       chat={chat}
+      writable={writable}
       onAction={act}
       onPropose={() => {
         setDetailsOpen(false);
@@ -139,11 +143,11 @@ export function ChatThread({ account, chat, mobileOpen, backHref }: {
           </span>
           <Icon name="arrowUpRight" />
         </Link>
-        <ChatHistory chat={chat} />
-        {state.archived ? (
+        <ChatHistory chat={chat} messageId={messageId} />
+        {(state.archived || !writable) ? (
           <div className={styles.readOnly}>
             <Icon name="chat" />
-            <span>Переписка в архиве. История сообщений доступна для чтения.</span>
+            <span>{state.archived ? "Переписка в архиве. История сообщений доступна для чтения." : "История сообщений доступна для чтения."}</span>
           </div>
         ) : <ChatComposer onSend={(text, photos) => {
           checkSession();

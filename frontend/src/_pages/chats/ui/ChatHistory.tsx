@@ -6,11 +6,13 @@ import { chatDay, chatTime } from "../model/chat-time";
 
 import type { Chat, ChatPhoto } from "@/src/entities/chat";
 
+import { ReportButton } from "@/src/features/report";
 import { Icon } from "@/src/shared/ui/icon";
 
-export function ChatHistory({ chat }: { chat: Chat }) {
+export function ChatHistory({ chat, messageId }: { chat: Chat; messageId?: string }) {
   const history = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  const focused = useRef<string | undefined>(undefined);
   const [hasNew, setHasNew] = useState(false);
   const [gallery, setGallery] = useState<{ photos: ChatPhoto[]; index: number }>();
   const last = chat.messages.at(-1);
@@ -19,11 +21,22 @@ export function ChatHistory({ chat }: { chat: Chat }) {
     const element = history.current;
     if (!element || !last) return;
 
+    if (messageId && focused.current !== messageId) {
+      const target = document.getElementById(`message-${messageId}`);
+      if (target && element.contains(target)) {
+        target.scrollIntoView({ block: "center" });
+        focused.current = messageId;
+        pinned.current = false;
+
+        return;
+      }
+    }
+
     if (pinned.current || last.author === "self" || last.author === "system") {
       element.scrollTop = element.scrollHeight;
       setHasNew(false);
     } else setHasNew(true);
-  }, [last?.id, last?.author]);
+  }, [last?.id, last?.author, messageId]);
 
   return (
     <div className={styles.historyFrame}>
@@ -49,7 +62,7 @@ export function ChatHistory({ chat }: { chat: Chat }) {
               {message.author === "system" ? (
                 <p className={styles.systemMessage}>{message.text}</p>
               ) : (
-                <article className={`${styles.bubble} ${message.author === "self" ? styles.mine : ""}`}>
+                <article id={`message-${message.id}`} data-highlighted={message.id === messageId} className={`${styles.bubble} ${message.author === "self" ? styles.mine : ""}`}>
                   <span className={styles.visuallyHidden}>{message.author === "self" ? "Вы" : chat.partner.name}</span>
                   {message.photos.length > 0 && (
                     <div className={`${styles.messagePhotos} ${message.photos.length === 1 ? styles.singlePhoto : ""}`}>
@@ -69,6 +82,14 @@ export function ChatHistory({ chat }: { chat: Chat }) {
                   <footer>
                     <time dateTime={new Date(message.at).toISOString()}>{chatTime(message.at)}</time>
                     {message.author === "self" && <Icon name="check" />}
+                    {message.author === "partner" && <ReportButton
+                      variant="icon"
+                      target={{
+                        type: "MESSAGE", id: `${chat.id}:${message.id}`, label: message.text || "Фотография",
+                        subject: { id: chat.partner.id, name: chat.partner.name }, detail: chat.lot.title,
+                        photos: message.photos.map((photo) => ({ ...photo, name: "Фотография из сообщения" })),
+                      }}
+                    />}
                   </footer>
                 </article>
               )}

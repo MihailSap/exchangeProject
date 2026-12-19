@@ -5,6 +5,7 @@ import { useState } from "react";
 import styles from "./Administration.module.scss";
 import { setUserFrozen } from "../api/admin-api";
 import { reasonError } from "../model/contracts";
+import { recordDecision } from "../model/decision-log";
 
 import type { AdminUser } from "../model/contracts";
 import type { FormEvent } from "react";
@@ -36,6 +37,7 @@ export function UserStatusDialog({ user, onClose, onSaved, onDenied }: Props) {
     setBusy(true);
     try {
       await setUserFrozen(user.id, frozen, reason);
+      recordDecision({ action: frozen ? "Заморозка аккаунта" : "Разморозка аккаунта", target: user.name, href: `/users/${user.id}`, reason: frozen ? reason.trim() : undefined });
       notify({
         kind: "success",
         title: frozen ? "Пользователь заморожен" : "Пользователь разморожен",

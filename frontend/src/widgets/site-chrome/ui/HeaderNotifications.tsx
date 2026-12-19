@@ -12,7 +12,6 @@ import { useNotifications, notificationHref, notificationText } from "@/src/feat
 import { useDismissable } from "@/src/shared/lib/use-dismissable";
 import { Icon } from "@/src/shared/ui/icon";
 import { Loading } from "@/src/shared/ui/loading";
-import { useToast } from "@/src/shared/ui/toast/ToastProvider";
 
 const CATEGORIES: { id: NotificationCategory; label: string }[] = [
   { id: "offers", label: "Новые предложения" },
@@ -35,7 +34,6 @@ export function HeaderNotifications({
     unread, serverFeed, loading, error, hasMore, refresh, next, markRead, remove, clear,
   } = useNotifications();
 
-  const { notify } = useToast();
   const [preferences, setPreferences] = useState(false);
   const ref = useDismissable<HTMLDivElement>(open, onClose);
 
@@ -110,8 +108,8 @@ export function HeaderNotifications({
                 <button type="button" disabled={!unread || loading} onClick={() => markRead()}>
                   Прочитать все
                 </button>
-                {!serverFeed && (
-                  <button type="button" disabled={!items.length} onClick={clear}>
+                {(
+                  <button type="button" disabled={!items.length || loading} onClick={clear}>
                     <Icon name="trash" />
                     Очистить
                   </button>
@@ -129,24 +127,11 @@ export function HeaderNotifications({
                       >
                         <Link
                           href={notificationHref(item)}
-                          onClick={(event) => {
-                            const href = notificationHref(item);
-                            if (serverFeed) {
+                          onClick={() => {
+                            if (item.type === "MODERATOR_WARNING") {
                               if (item.unread) markRead(item.id);
 
                               onClose();
-
-                              return;
-                            }
-
-                            if (href.startsWith("/offers/")) {
-                              event.preventDefault();
-                              markRead(item.id);
-                              notify({
-                                kind: "info",
-                                title: text.title,
-                                description: text.text,
-                              });
 
                               return;
                             }
@@ -183,6 +168,11 @@ export function HeaderNotifications({
                             onClick={() => markRead(item.id)}
                           >
                             <Icon name="check" />
+                          </button>
+                        )}
+                        {item.type !== "MODERATOR_WARNING" && (
+                          <button type="button" className={styles.readButton} aria-label={`Удалить уведомление: ${text.title}`} disabled={loading} onClick={() => remove(item.id)}>
+                            <Icon name="trash" />
                           </button>
                         )}
                       </article>

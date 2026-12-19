@@ -14,6 +14,9 @@ export type Offer = {
   status: OfferStatus;
   hasMessage: boolean;
   createdAt?: string;
+  completedAt?: string;
+  respondedAt?: string;
+  closedAt?: string;
 };
 
 export type OfferReference = { id: number; label: string };
@@ -68,4 +71,12 @@ export function offerReferenceLinks(offer: Offer, viewerId: number) {
     partner: `/users/${partnerId}`,
     lot: (id: string) => `/lots/${id}`,
   };
+}
+
+export function offerResultDate(offer: Offer) {
+  if (offer.status === "COMPLETED") return offer.completedAt;
+
+  if (offer.status === "REJECTED") return offer.closedAt ?? offer.respondedAt;
+
+  if (offer.status === "CANCELLED") return offer.closedAt;
 }

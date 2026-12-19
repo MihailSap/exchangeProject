@@ -69,8 +69,9 @@ function needsConfirmation(action: ChatAction): action is keyof typeof confirmat
   return action in confirmationText;
 }
 
-export function ChatDetails({ chat, onAction, onPropose }: {
+export function ChatDetails({ chat, onAction, onPropose, writable = true }: {
   chat: Chat;
+  writable?: boolean;
   onAction: (action: ChatAction) => Promise<boolean>;
   onPropose: () => void;
 }) {
@@ -126,9 +127,9 @@ export function ChatDetails({ chat, onAction, onPropose }: {
       )}
       <div className={styles.actions}>
         {canPropose(chat) && (lot.id.startsWith("chat-") ? (
-          <button type="button" className={styles.primary} onClick={onPropose}>Предложить обмен</button>
+          <button type="button" className={styles.primary} disabled={!writable} onClick={onPropose}>Предложить обмен</button>
         ) : (
-          <Link className={styles.primary} href={`/offers/new/${encodeURIComponent(lot.id)}`}>Предложить обмен</Link>
+          writable ? <Link className={styles.primary} href={`/offers/new/${encodeURIComponent(lot.id)}`}>Предложить обмен</Link> : <button type="button" className={styles.primary} disabled>Предложить обмен</button>
         ))}
         {offer?.reference && (
           <Link className={styles.secondary} href={offerPath(offer.reference, serverStatus)}>Открыть предложение</Link>
@@ -137,7 +138,7 @@ export function ChatDetails({ chat, onAction, onPropose }: {
           <button
             key={action}
             type="button"
-            disabled={busy}
+            disabled={busy || (!writable && action !== "confirm" && action !== "fail")}
             className={action === "accept" || action === "confirm" || action === "resume" ? styles.primary : styles.danger}
             onClick={() => needsConfirmation(action) ? setConfirm(action) : void perform(action)}
           >

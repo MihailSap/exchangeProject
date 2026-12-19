@@ -49,6 +49,8 @@ function seedOffers(viewerId: number): LocalOffer[] {
       targetLotId: 91000 + id,
       offeredLotIds: index % 3 === 1 ? [91031, 91032] : [91031 + index % 5],
       hasMessage: index % 3 !== 2,
+      completedAt: status === "COMPLETED" ? new Date(Date.UTC(2026, 10, 20 - index)).toISOString() : undefined,
+      closedAt: status === "REJECTED" || status === "CANCELLED" ? new Date(Date.UTC(2026, 10, 20 - index)).toISOString() : undefined,
     };
   });
 }
@@ -103,7 +105,7 @@ function readOffers(viewerId: number): LocalOffer[] {
   const now = Date.now();
   const offers = parsed.map((offer): LocalOffer =>
     offer.status === "HALF_COMPLETED" && offer.partnerConfirmsAt && offer.partnerConfirmsAt <= now
-      ? { ...offer, status: "COMPLETED", partnerConfirmsAt: undefined }
+      ? { ...offer, status: "COMPLETED", completedAt: new Date(offer.partnerConfirmsAt).toISOString(), partnerConfirmsAt: undefined }
       : offer,
   );
 
@@ -189,10 +191,10 @@ export async function changeLocalOffer(viewerId: number, id: number, action: Off
     return updateOffer(viewerId, offers, { ...offer, status: "ACCEPTED" });
 
   if (pending && incoming && action === "reject")
-    return updateOffer(viewerId, offers, { ...offer, status: "REJECTED" });
+    return updateOffer(viewerId, offers, { ...offer, status: "REJECTED", closedAt: new Date().toISOString() });
 
   if ((pending && !incoming && action === "cancel") || (accepted && action === "fail"))
-    return updateOffer(viewerId, offers, { ...offer, status: "CANCELLED", partnerConfirmsAt: undefined });
+    return updateOffer(viewerId, offers, { ...offer, status: "CANCELLED", closedAt: new Date().toISOString(), partnerConfirmsAt: undefined });
 
   if (accepted && action === "complete" && !offer.confirmedByViewer) {
     const partnerConfirmed = offer.status === "HALF_COMPLETED";
@@ -200,6 +202,7 @@ export async function changeLocalOffer(viewerId: number, id: number, action: Off
     return updateOffer(viewerId, offers, {
       ...offer,
       status: partnerConfirmed ? "COMPLETED" : "HALF_COMPLETED",
+      completedAt: partnerConfirmed ? new Date().toISOString() : undefined,
       confirmedByViewer: true,
       partnerConfirmsAt: partnerConfirmed ? undefined : Date.now() + 3_000,
     });
@@ -216,6 +219,12 @@ export async function submitLocalOfferReview(viewerId: number, id: number, ratin
   if (!positiveId(rating) || rating > 5 || text.length > 1_000) throw new ApiError("Проверьте оценку и текст отзыва.", 400);
 
   updateOffer(viewerId, offers, { ...offer, review: { rating, text } });
+}
+
+export async function changeLocalOfferReview(viewerId: number, id: number, review?: LocalOffer["review"]) {
+  const offers = readOffers(viewerId);
+  const offer = findOffer(offers, viewerId, id);
+  updateOffer(viewerId, offers, { ...offer, review });
 }
 
 export type { LocalOffer };

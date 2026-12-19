@@ -16,13 +16,6 @@
   line-height: 1.45;
 }
 
-.pageHeading p {
-  color: var(--color-text-secondary);
-  font-size: 14px;
-  margin: 0;
-  line-height: 1.6;
-}
-
 .layout {
   display: grid;
   grid-template-columns: 250px minmax(0, 1fr);
@@ -457,10 +450,6 @@
     font-size: 27px;
   }
 
-  .pageHeading p {
-    font-size: 13px;
-  }
-
   .layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
@@ -573,4 +562,10 @@
 
 .newLot:disabled:active {
   transform: none;
+}
+
+.reportLink {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
 }

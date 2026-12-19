@@ -28,7 +28,7 @@ export function ChatProposal({ account, onClose, onPropose }: {
       const results: ChatLot[] = [];
       const perPage = 30;
       for (let page = 1; active; page++) {
-        const response = await getLotList({ by_user: account, statuses: ["ACTIVE"], page, per_page: perPage }, account);
+        const response = await getLotList({ is_mine: true, statuses: ["ACTIVE"], page, per_page: perPage }, account);
         if (!active) return;
 
         results.push(...response.lots.map(toChatLot));

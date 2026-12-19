@@ -9,8 +9,7 @@ import { CompletedPanel } from "./CompletedPanel";
 import { LotCard } from "./LotCard";
 import styles from "./ProfilePage.module.scss";
 import { ReviewsPanel } from "./ReviewsPanel";
-import { ServerReviewsPanel } from "./ServerReviewsPanel";
-import { DEMO_EXCHANGES, DEMO_REVIEWS, DEMO_SENT_REVIEWS, ratingOf } from "../model/demo-data";
+import { DEMO_EXCHANGES, DEMO_REVIEWS, DEMO_SENT_REVIEWS } from "../model/demo-data";
 import { useProfileLots } from "../model/use-profile-lots";
 
 import type { LotAction } from "./LotCard";
@@ -29,13 +28,12 @@ import { DeleteLotDialog as LotDialog } from "@/src/features/lot-management";
 import { useNotifications } from "@/src/features/notifications";
 import { useOfferCounts } from "@/src/features/offer-flow";
 import { ProfileSettings } from "@/src/features/profile-settings";
+import { ReportButton } from "@/src/features/report";
 import { ApiError } from "@/src/shared/api/client";
-import { dataSources } from "@/src/shared/config/data-sources";
 import { Avatar } from "@/src/shared/ui/avatar";
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
 import { Icon } from "@/src/shared/ui/icon";
 import { Loading } from "@/src/shared/ui/loading";
-import { Stars } from "@/src/shared/ui/stars";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
 import { OfferFeed } from "@/src/widgets/offer-list";
 import { SiteFooter, SiteHeader } from "@/src/widgets/site-chrome";
@@ -46,7 +44,6 @@ type LoadState =
 type Section = "lots" | "reviews" | "settings";
 
 const completedOfferStatuses = ["COMPLETED"] as const;
-const serverReviews = dataSources.reviews === "api";
 
 const FILTERS: { value: ProfileLotFilter; label: string }[] = [
   { value: "all", label: "Все лоты" },
@@ -192,6 +189,7 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
   useEffect(() => {
     if (profile) document.title = own ? "Меняемся - Личный кабинет" : `Меняемся - ${profile.name}`;
   }, [own, profile?.name]);
+  const reportProfileId = chatReference ? pathname.split("/").at(-1) : profile ? String(profile.id) : undefined;
   const canManage = own && user?.status === "ACTIVE" && profile?.emailConfirmed === true;
   const lotOwnerId = !chatReference && profile && section === "lots" && (own ? profile.id === viewerId : viewerId !== userId)
     ? profile.id
@@ -280,11 +278,6 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
             ]}
           />
           <h1>{own ? "Личный кабинет" : "Профиль пользователя"}</h1>
-          <p>
-            {own
-              ? "Управляйте лотами, предложениями и профилем в одном месте"
-              : "Лоты, отзывы и завершённые обмены участника"}
-          </p>
         </div>
         {!profile || !ready || (own && !user) ? (
           <section className={styles.loading} aria-live="polite">
@@ -334,10 +327,9 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
                       : "Отправить письмо повторно"}
                 </button>
               )}
-              {!own && (
+              {!own && profile.contacts && (
                 <div className={styles.publicInfo}>
-                  <Stars value={serverReviews ? profile.review_statistics?.rating ?? null : ratingOf(reviews)} />
-                  {profile.contacts && <p>{profile.contacts}</p>}
+                  <p>{profile.contacts}</p>
                 </div>
               )}
               <nav className={styles.sideNav} aria-label="Разделы профиля">
@@ -369,19 +361,29 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
                   Открыть справку
                 </button>
               </div>
+              {!own && (
+                <div className={styles.reportLink}>
+                  <ReportButton
+                    variant="link"
+                    target={{
+                      type: "USER", id: reportProfileId ?? String(profile.id), label: profile.name, href: pathname,
+                      subject: { id: reportProfileId ?? String(profile.id), name: profile.name },
+                      photos: profile.avatarUrl ? [{ id: "avatar", name: profile.name, source: profile.avatarUrl }] : [],
+                    }}
+                  />
+                </div>
+              )}
             </aside>
             <div className={styles.content}>
               {own && user?.status === "FROZEN" && (
                 <p className={styles.restriction} role="status">
-                  Аккаунт заморожен. Управление лотами недоступно. Обратитесь в поддержку.
+                  Аккаунт заморожен. Управление лотами недоступно.
                 </p>
               )}
               {section === "settings" && own && user ? (
                 <ProfileSettings key={user.id} user={user} onSaved={setUser} />
               ) : section === "reviews" ? (
-                serverReviews
-                  ? <ServerReviewsPanel key={`${viewerId}:${profile.id}`} profile={profile} viewerId={viewerId} ready={ready} />
-                  : <ReviewsPanel key={profile.id} reviews={reviews} sentReviews={sentReviews} />
+                <ReviewsPanel key={`${viewerId}:${profile.id}`} profile={profile} viewerId={viewerId} reviews={reviews} sentReviews={sentReviews} />
               ) : (
                 <>
                   <div className={styles.contentHeading}>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { OfferLotSections } from "./OfferLotSections";
+import { OfferReview } from "./OfferReview";
 import styles from "./Offers.module.scss";
 import { loadActiveOfferLots } from "../model/offer-lot";
 
@@ -13,7 +14,7 @@ import type { OfferAction, OfferLotPreview, OfferReference, ServerOffer } from "
 import type { AuthUser } from "@/src/entities/session";
 
 import { invalidateLots } from "@/src/entities/lot";
-import { changeOffer, getOffer, offerDirection, offerPath, offerReferenceLinks, offerStage } from "@/src/entities/offer";
+import { changeOffer, getOffer, offerDirection, offerPath, offerReferenceLinks, offerResultDate, offerStage } from "@/src/entities/offer";
 import { readSession } from "@/src/entities/session";
 import { syncOfferConversation } from "@/src/features/chat-offer";
 import { useOfferFeedback } from "@/src/features/offer-flow";
@@ -67,7 +68,7 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
   }, [attempt, id, report, router, stage, user.id]);
 
   useEffect(() => {
-    if (!offer || stage === "success" || readSession()?.user.id !== user.id) return;
+    if (!offer || readSession()?.user.id !== user.id) return;
 
     let active = true;
     void loadActiveOfferLots(offer).then(({ cards, error }) => {
@@ -83,7 +84,40 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
     return () => {
       active = false;
     };
-  }, [offer, lotAttempt, report, stage, user.id]);
+  }, [offer, lotAttempt, report, user.id]);
+
+  useEffect(() => {
+    if (!offer || action || ["COMPLETED", "REJECTED", "CANCELLED"].includes(offer.status)) return;
+
+    let active = true;
+    let pending = false;
+
+    async function refreshQuietly() {
+      if (!active || pending || document.visibilityState !== "visible" || readSession()?.user.id !== user.id) return;
+
+      pending = true;
+      try {
+        const updated = await getOffer(id);
+        if (!active || readSession()?.user.id !== user.id) return;
+
+        if (offerStage(updated.status) !== stage) router.replace(offerPath(id, updated.status));
+        else setOffer((current) => JSON.stringify(current) === JSON.stringify(updated) ? current : updated);
+      } catch {
+        return;
+      } finally {
+        pending = false;
+      }
+    }
+
+    const timer = window.setInterval(() => void refreshQuietly(), 10_000);
+    window.addEventListener("focus", refreshQuietly);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshQuietly);
+    };
+  }, [offer?.status, action, id, router, stage, user.id]);
 
   function refresh() {
     setError("");
@@ -134,13 +168,15 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
   const canAct = user.status === "ACTIVE" && user.emailConfirmed;
   const exchanging = offer.status === "ACCEPTED" || offer.status === "HALF_COMPLETED";
   const confirmed = incoming ? offer.server.recipientCompleted : offer.server.initiatorCompleted;
-  const allowed: OfferAction[] = !canAct ? [] : stage === "pending"
-    ? incoming ? ["accept", "reject"] : ["cancel"]
-    : exchanging ? confirmed ? ["fail"] : ["complete", "fail"] : [];
+  const canFinish = user.emailConfirmed && (user.status === "ACTIVE" || user.status === "FROZEN");
+  const allowed: OfferAction[] = stage === "pending"
+    ? canAct ? incoming ? ["accept", "reject"] : ["cancel"] : []
+    : exchanging && canFinish ? confirmed ? ["fail"] : ["complete", "fail"] : [];
 
   const title = stage === "pending" ? incoming ? "Предложение на ваш лот" : "Ваше предложение"
-    : stage === "closed" ? "Обмен не состоялся" : exchanging ? "Обмен принят" : "Обмен завершён";
+    : stage === "closed" ? offer.status === "REJECTED" ? "Предложение отклонено" : "Обмен отменён" : exchanging ? "Обмен принят" : "Обмен завершён";
 
+  const resultDate = offerResultDate(offer);
   const currentLots = lotDetails?.offer === offer ? lotDetails : undefined;
   const toItem = ({ id, label }: OfferReference): ExchangeLotItem =>
     currentLots?.cards.get(id) ?? { id: String(id), title: label };
@@ -158,6 +194,11 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
       />
       <header className={styles.pageHead}>
         <h1 className={styles.title}>{title}</h1>
+        {(!exchanging && stage !== "pending") && (
+          <p className={styles.caption}>
+            {offer.status === "COMPLETED" ? "Дата завершения" : offer.status === "REJECTED" ? "Дата отклонения" : "Дата отмены"}: {resultDate ? new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeStyle: "short" }).format(new Date(resultDate)) : "—"}
+          </p>
+        )}
       </header>
       <OfferLotSections
         incoming={incoming}
@@ -167,10 +208,10 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
         lotHref={links.lot}
         partner={<OfferPartner partner={{ name: partner.label, tone: "blue" }} href={links.partner} />}
         message={offer.server.message}
-        loading={stage !== "success" && !currentLots}
+        loading={!currentLots}
         actions={(
           <>
-            {canAct && <Link href={`/chats?offer=${id}`} className={styles.secondary}>Открыть переписку</Link>}
+            {(canAct || user.status === "FROZEN") && <Link href={`/chats?offer=${id}`} className={styles.secondary}>Открыть переписку</Link>}
             {exchanging && (
               <p className={styles.caption}>
                 {confirmed ? "Вы подтвердили обмен" : "Подтвердите результат обмена после встречи"}
@@ -195,6 +236,7 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
           </>
         )}
       />
+      {offer.status === "COMPLETED" && canAct && <OfferReview offer={offer} viewerId={user.id} alreadyReviewed={false} partner={{ name: partner.label, tone: "blue" }} partnerHref={links.partner} />}
       {currentLots?.error && (
         <div className={styles.empty} role="status">
           <p>{currentLots.error}</p>

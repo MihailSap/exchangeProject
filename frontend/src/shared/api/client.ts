@@ -48,7 +48,7 @@ function getErrorMessage(payload: unknown, fallback: string): string {
 
   if (error.code === "INVALID_CREDENTIALS") return "Неверный email или пароль";
 
-  if (error.code === "ACCOUNT_FROZEN") return "Аккаунт заморожен. Обратитесь в поддержку.";
+  if (error.code === "ACCOUNT_FROZEN") return "Аккаунт заморожен.";
 
   if (error.code === "EMAIL_EXISTS_EXCEPTION") return "Этот email уже зарегистрирован";
 

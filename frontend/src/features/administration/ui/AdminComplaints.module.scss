@@ -1,0 +1,179 @@
+.categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.categories button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  min-height: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+
+.categories button:hover {
+  background: var(--color-hover);
+}
+
+.categories button:active {
+  transform: scale(0.98);
+}
+
+.categories button[aria-pressed="true"] {
+  border-color: var(--color-admin);
+  color: var(--color-admin);
+  background: color-mix(in srgb, var(--color-admin) 10%, var(--color-surface));
+  font-weight: 600;
+}
+
+.categories span {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--color-hover);
+}
+
+.objectCell {
+  display: grid;
+  gap: 4px;
+  min-width: 150px;
+  max-width: 300px;
+  overflow-wrap: anywhere;
+}
+
+.objectCell strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.objectCell small {
+  color: var(--color-text-secondary);
+}
+
+.status {
+  display: inline-block;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.PENDING {
+  color: var(--color-admin);
+  background: color-mix(in srgb, var(--color-admin) 10%, var(--color-surface));
+}
+
+.ACCEPTED {
+  color: var(--color-brand);
+  background: var(--color-success-bg);
+}
+
+.REJECTED,
+.DUPLICATE {
+  color: var(--color-error);
+  background: var(--color-error-bg);
+}
+
+.overdue {
+  display: block;
+  color: var(--color-error);
+}
+
+.fullText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.link {
+  color: var(--color-brand);
+  text-decoration: underline;
+  transition: color 180ms ease;
+}
+
+.link:hover {
+  color: var(--color-brand-hover);
+}
+
+.link:active {
+  color: var(--color-text);
+}
+
+.evidence {
+  display: grid;
+  gap: 10px;
+}
+
+.evidence h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.evidenceImage {
+  width: 100%;
+  height: auto;
+  max-height: 460px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: var(--color-input);
+}
+
+.measures {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.measures legend {
+  padding-inline: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.measures label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  padding: 8px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 180ms ease;
+}
+
+.measures label:hover {
+  background: var(--color-hover);
+}
+
+.measures label:active {
+  background: var(--color-border);
+}
+
+.measures input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-brand);
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .categories button {
+    flex: 1;
+    padding-inline: 8px;
+  }
+}

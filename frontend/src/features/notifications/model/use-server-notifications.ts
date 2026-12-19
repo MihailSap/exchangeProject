@@ -25,12 +25,12 @@ export function useServerNotifications(userId?: number) {
 
   const load = useCallback(async (mode: "refresh" | "next" | "mark", id?: string) => {
     const current = scope.current;
-    if (!current || current.userId !== userId || readSession()?.user.id !== userId || current.busy) return;
+    if (!current || current.userId !== userId || readSession()?.user.id !== userId || current.busy) return false;
 
     const before = current.feed;
     const mark = mode === "mark";
     const item = id === undefined ? undefined : before.items.find((item) => item.id === id);
-    if (mark && (id === undefined ? !before.unreadCount : !item?.unread)) return;
+    if (mark && (id === undefined ? !before.unreadCount : !item?.unread)) return true;
 
     const page = mode === "next" ? before.page + 1 : 1;
     const publish = (next: Feed) => {
@@ -45,7 +45,7 @@ export function useServerNotifications(userId?: number) {
     try {
       if (mark) {
         await readServerNotifications(item?.serverId);
-        if (scope.current !== current || readSession()?.user.id !== userId) return;
+        if (scope.current !== current || readSession()?.user.id !== userId) return false;
 
         publish({
           ...before,
@@ -54,7 +54,7 @@ export function useServerNotifications(userId?: number) {
           loading: false,
         });
 
-        return;
+        return true;
       }
 
       const response = await getNotificationPage(page);
@@ -63,8 +63,10 @@ export function useServerNotifications(userId?: number) {
         : response.items;
 
       publish({ ...response, items, page, loading: false, error: "" });
+
+      return true;
     } catch (cause: unknown) {
-      if (scope.current !== current) return;
+      if (scope.current !== current) return false;
 
       const message = cause instanceof Error ? cause.message : "Не удалось загрузить уведомления.";
       if (mark) {
@@ -73,6 +75,8 @@ export function useServerNotifications(userId?: number) {
       } else {
         publish({ ...before, loading: false, error: message });
       }
+
+      return false;
     } finally {
       current.busy = false;
     }
@@ -84,8 +88,14 @@ export function useServerNotifications(userId?: number) {
     const current = { userId, busy: false, feed: initial };
     scope.current = current;
     void load("refresh");
+    const focus = () => {
+      if (document.visibilityState === "visible") void load("refresh");
+    };
+
+    window.addEventListener("focus", focus);
 
     return () => {
+      window.removeEventListener("focus", focus);
       if (scope.current === current) scope.current = null;
     };
   }, [load, userId]);

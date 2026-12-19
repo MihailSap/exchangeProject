@@ -4,7 +4,7 @@ import styles from "./OfferList.module.scss";
 
 import type { Offer, OfferPartnerPreview, OfferStatus, ServerOffer } from "@/src/entities/offer";
 
-import { offerDirection, offerPath, localOfferPath, offerReferenceLinks, previewOffer } from "@/src/entities/offer";
+import { offerDirection, offerPath, localOfferPath, offerReferenceLinks, offerResultDate, previewOffer } from "@/src/entities/offer";
 import { Icon } from "@/src/shared/ui/icon";
 
 const badges: Record<OfferStatus, { label: string; tone: string }> = {
@@ -68,9 +68,12 @@ export function OfferCard({ offer, viewerId }: { offer: Offer | ServerOffer; vie
     partner: { name: (incoming ? offer.server.initiator : offer.server.recipient).label, tone: "blue" },
     mine: (incoming ? [offer.server.target] : offer.server.offered).map(({ id, label }) => ({ id: String(id), title: label })),
     theirs: (incoming ? offer.server.offered : [offer.server.target]).map(({ id, label }) => ({ id: String(id), title: label })),
-    date: offer.createdAt,
+    date: offerResultDate(offer) ?? offer.createdAt,
   } : previewOffer(offer, viewerId);
 
+  const resultDate = offerResultDate(offer);
+  const date = resultDate ?? preview.date;
+  const resultLabel = resultDate ? (offer.status === "COMPLETED" ? "Завершено" : offer.status === "REJECTED" ? "Отклонено" : "Отменено") : undefined;
   const badge = badges[offer.status];
   const links = offerReferenceLinks(offer, viewerId);
 
@@ -78,9 +81,10 @@ export function OfferCard({ offer, viewerId }: { offer: Offer | ServerOffer; vie
     <article className={styles.card}>
       <div className={styles.head}>
         <OfferPartner partner={preview.partner} href={links.partner}>
-          {preview.date && (
-            <time dateTime={preview.date}>
-              {new Date(preview.date).toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" })}
+          {date && (
+            <time dateTime={date}>
+              {resultLabel && `${resultLabel} `}
+              {new Date(date).toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" })}
             </time>
           )}
         </OfferPartner>

@@ -27,6 +27,19 @@ export function AdminCategories({ initial, onDenied }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { notify } = useToast();
+  const byId = new Map(categories.map((category) => [category.id, category]));
+
+  function inactiveAncestor(category: AdminCategory) {
+    const seen = new Set([category.id]);
+    let parent = category.parentId === null ? undefined : byId.get(category.parentId);
+    while (parent && !seen.has(parent.id)) {
+      if (!parent.isActive) return parent;
+
+      seen.add(parent.id);
+      parent = parent.parentId === null ? undefined : byId.get(parent.parentId);
+    }
+  }
+
   const visible = categoryRows(categories).filter(({ category }) =>
     `${category.name} ${category.slug}`
       .toLocaleLowerCase("ru")
@@ -134,7 +147,7 @@ export function AdminCategories({ initial, onDenied }: Props) {
               <div>
                 <h3>{category.name}</h3>
                 <span>/{category.slug}</span>
-                <small>{category.isActive ? "Включена" : "Скрыта"}</small>
+                <small>{!category.isActive ? "Скрыта" : inactiveAncestor(category) ? "Недоступна из-за родительской категории" : "Включена"}</small>
                 <small>
                   {category.parentId
                     ? `В разделе «${categories.find((item) => item.id === category.parentId)?.name ?? category.parentId}»`
@@ -183,7 +196,7 @@ export function AdminCategories({ initial, onDenied }: Props) {
               Категория «{deleting.name}» будет скрыта. Включить её снова можно через
               редактирование.
             </p>
-            <p>Подкатегории сохранят свою текущую доступность.</p>
+            <p>Подкатегории станут недоступны, сохранив собственные настройки активности.</p>
             <div className={styles.actions}>
               <button
                 type="button"

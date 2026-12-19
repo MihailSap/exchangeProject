@@ -1,0 +1,131 @@
+package ru.urfu.exchangeProject.service.impl;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
+import ru.urfu.exchangeProject.exception.customEx.NotFoundException;
+import ru.urfu.exchangeProject.model.chat.Chat;
+import ru.urfu.exchangeProject.model.chat.Message;
+import ru.urfu.exchangeProject.model.lot.Lot;
+import ru.urfu.exchangeProject.model.offer.Offer;
+import ru.urfu.exchangeProject.model.user.User;
+import ru.urfu.exchangeProject.repository.ChatRepository;
+import ru.urfu.exchangeProject.repository.MessageRepository;
+import ru.urfu.exchangeProject.service.ChatService;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+
+@Service
+public class ChatServiceImpl implements ChatService {
+
+    private final ChatRepository chatRepository;
+    private final MessageRepository messageRepository;
+
+    @Autowired
+    public ChatServiceImpl(
+            ChatRepository chatRepository,
+            MessageRepository messageRepository
+    ) {
+        this.chatRepository = chatRepository;
+        this.messageRepository = messageRepository;
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public List<Chat> getByUser(User user){
+        List<Chat> initiatorChats = chatRepository.findByInitiator(user);
+        List<Chat> recipientChats = chatRepository.findByRecipient(user);
+        List<Chat> userChats = new ArrayList<>();
+
+        userChats.addAll(initiatorChats);
+        userChats.addAll(recipientChats);
+
+        return userChats;
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Chat getById(Long id) {
+        return chatRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException(ErrorCode.CHAT_NOT_FOUND));
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Message getMessageById(Long id) {
+        return messageRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException(ErrorCode.MESSAGE_NOT_FOUND));
+    }
+
+    @Override
+    public int getUnreadMessagesCount(Chat chat) {
+        return (int) chat.getMessages().stream()
+                .filter(message -> message.getReadAt() == null)
+                .count();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public List<Long> getUnreadMessageIds(Chat chat, User user) {
+        return chat.getMessages().stream()
+                .filter(message -> message.getReadAt() == null)
+                .filter(message -> !message.getSender().getId().equals(user.getId()))
+                .map(Message::getId)
+                .toList();
+    }
+
+    @Override
+    public Message getLastMessage(Chat chat) {
+        return chat.getMessages().stream()
+                .max(Comparator.comparing(Message::getCreatedAt))
+                .orElse(null);
+    }
+
+    @Transactional
+    @Override
+    public Chat create(User initiator, User recipient, Lot lot, Offer offer, String messageText){
+        Instant instant = Instant.now();
+
+        Chat chat = new Chat();
+        chat.setInitiator(initiator);
+        chat.setRecipient(recipient);
+        chat.setLot(lot);
+        chat.setOffer(offer);
+        chat.setCreatedAt(instant);
+        chatRepository.save(chat);
+
+        Message message = new Message();
+        message.setChat(chat);
+        message.setSender(initiator);
+        message.setText(messageText);
+        message.setCreatedAt(instant);
+        messageRepository.save(message);
+
+        chat.setMessages(List.of(message));
+
+        return chat;
+    }
+
+    @Transactional
+    @Override
+    public void createMessage(Chat chat, User user, String text){
+        Message message = new Message();
+        message.setChat(chat);
+        message.setSender(user);
+        message.setText(text);
+        message.setCreatedAt(Instant.now());
+        messageRepository.save(message);
+    }
+
+    @Transactional
+    @Override
+    public void readMessage(Message message){
+        message.setReadAt(Instant.now());
+        messageRepository.save(message);
+    }
+}

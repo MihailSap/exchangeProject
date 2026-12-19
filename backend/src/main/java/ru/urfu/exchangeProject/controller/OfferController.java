@@ -27,6 +27,7 @@ import ru.urfu.exchangeProject.model.offer.OfferStatus;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.service.AuthService;
+import ru.urfu.exchangeProject.service.ChatService;
 import ru.urfu.exchangeProject.service.LotService;
 import ru.urfu.exchangeProject.service.OfferService;
 import ru.urfu.exchangeProject.model.offer.OfferDirection;
@@ -45,18 +46,21 @@ public class OfferController {
     private final LotService lotService;
     private final OfferService offerService;
     private final OfferMapper offerMapper;
+    private final ChatService chatService;
 
     @Autowired
     public OfferController(
             AuthService authService,
             LotService lotService,
             OfferService offerService,
-            OfferMapper offerMapper
+            OfferMapper offerMapper,
+            ChatService chatService
     ) {
         this.authService = authService;
         this.lotService = lotService;
         this.offerService = offerService;
         this.offerMapper = offerMapper;
+        this.chatService = chatService;
     }
 
     @Operation(description = "Получение офферов текущего пользователя")
@@ -133,10 +137,11 @@ public class OfferController {
             throw new BadRequestException();
         }
         Lot targetLot = lotService.getById(targetLotId);
-        if (Objects.equals(targetLot.getUser().getId(), initiator.getId())) {
+        User lotOwner = targetLot.getUser();
+        if (Objects.equals(lotOwner.getId(), initiator.getId())) {
             throw new ConflictException(ErrorCode.SELF_OFFER_NOT_ALLOWED);
         }
-        if(targetLot.getUser().getStatus() == UserStatus.FROZEN){
+        if(lotOwner.getStatus() == UserStatus.FROZEN){
             throw new ForbiddenException(ErrorCode.ACCOUNT_FROZEN);
         }
         if (targetLot.getStatus() != LotStatus.ACTIVE) {
@@ -163,6 +168,9 @@ public class OfferController {
         }
 
         Offer offer = offerService.create(initiator, targetLot, offeredLotIdsFiltered, request.message());
+
+        chatService.create(initiator, lotOwner, targetLot, offer, request.message());
+
         OfferResponse offerResponse = offerMapper.mapToOfferResponse(offer);
         return new BaseResponse<>(offerResponse);
     }

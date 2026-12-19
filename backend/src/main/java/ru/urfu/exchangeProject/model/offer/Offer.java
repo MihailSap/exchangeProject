@@ -2,6 +2,7 @@ package ru.urfu.exchangeProject.model.offer;
 
 import jakarta.persistence.*;
 import ru.urfu.exchangeProject.model.BaseEntity;
+import ru.urfu.exchangeProject.model.chat.Chat;
 import ru.urfu.exchangeProject.model.lot.Lot;
 import ru.urfu.exchangeProject.model.user.User;
 
@@ -29,6 +30,8 @@ public class Offer extends BaseEntity {
     private OfferStatus status;
     @Column(name = "message", columnDefinition = "text")
     private String message;
+    @OneToOne(mappedBy = "offer", fetch = FetchType.LAZY)
+    private Chat chat;
     private Boolean initiatorCompleted;
     private Boolean recipientCompleted;
     private Instant createdAt;

@@ -3,6 +3,7 @@ package ru.urfu.exchangeProject.model.lot;
 import jakarta.persistence.*;
 import ru.urfu.exchangeProject.model.BaseEntity;
 import ru.urfu.exchangeProject.model.category.Category;
+import ru.urfu.exchangeProject.model.chat.Chat;
 import ru.urfu.exchangeProject.model.lot.want.Want;
 import ru.urfu.exchangeProject.model.offer.OfferItem;
 import ru.urfu.exchangeProject.model.user.User;
@@ -45,6 +46,8 @@ public class Lot extends BaseEntity {
     private List<Want> wants = new ArrayList<>();
     @OneToMany(mappedBy = "lot", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OfferItem> offers = new ArrayList<>();
+    @OneToMany(mappedBy = "lot", fetch = FetchType.LAZY)
+    private List<Chat> chats = new ArrayList<>();
 
     public String getTitle() {
         return title;
@@ -204,5 +207,13 @@ public class Lot extends BaseEntity {
 
     public void setOffers(List<OfferItem> offers) {
         this.offers = offers;
+    }
+
+    public List<Chat> getChats() {
+        return chats;
+    }
+
+    public void setChats(List<Chat> chats) {
+        this.chats = chats;
     }
 }

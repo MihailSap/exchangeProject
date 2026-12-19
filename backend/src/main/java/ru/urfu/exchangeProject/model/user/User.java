@@ -2,6 +2,8 @@ package ru.urfu.exchangeProject.model.user;
 
 import jakarta.persistence.*;
 import ru.urfu.exchangeProject.model.BaseEntity;
+import ru.urfu.exchangeProject.model.chat.Chat;
+import ru.urfu.exchangeProject.model.chat.Message;
 import ru.urfu.exchangeProject.model.jwt.RefreshToken;
 import ru.urfu.exchangeProject.model.lot.Lot;
 import ru.urfu.exchangeProject.model.notification.Notification;
@@ -46,6 +48,12 @@ public class User extends BaseEntity {
     private List<Notification> notifications = new ArrayList<>();
     @OneToOne(mappedBy = "user", fetch = FetchType.LAZY)
     private NotificationsSettings notificationsSettings;
+    @OneToMany(mappedBy = "initiator", fetch = FetchType.LAZY)
+    private List<Chat> initiatedChats = new ArrayList<>();
+    @OneToMany(mappedBy = "recipient", fetch = FetchType.LAZY)
+    private List<Chat> receivedChats = new ArrayList<>();
+    @OneToMany(mappedBy = "sender", fetch = FetchType.LAZY)
+    private List<Message> sentMessages = new ArrayList<>();
     private String emailConfirmationToken;
     private Instant emailConfirmationTokenExpiry;
     private Instant emailConfirmationLastSentAt;
@@ -258,5 +266,29 @@ public class User extends BaseEntity {
 
     public void setNotificationsSettings(NotificationsSettings notificationsSettings) {
         this.notificationsSettings = notificationsSettings;
+    }
+
+    public List<Chat> getInitiatedChats() {
+        return initiatedChats;
+    }
+
+    public void setInitiatedChats(List<Chat> initiatedChats) {
+        this.initiatedChats = initiatedChats;
+    }
+
+    public List<Chat> getReceivedChats() {
+        return receivedChats;
+    }
+
+    public void setReceivedChats(List<Chat> receivedChats) {
+        this.receivedChats = receivedChats;
+    }
+
+    public List<Message> getSentMessages() {
+        return sentMessages;
+    }
+
+    public void setSentMessages(List<Message> sentMessages) {
+        this.sentMessages = sentMessages;
     }
 }

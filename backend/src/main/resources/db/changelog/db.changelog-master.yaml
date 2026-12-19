@@ -39,3 +39,7 @@ databaseChangeLog:
       file: db/changelog/changeset/019-create-complaint-attachments.yml
   - include:
       file: db/changelog/changeset/020-create-review-comment.yml
+  - include:
+      file: db/changelog/changeset/021-add-chats.yml
+  - include:
+      file: db/changelog/changeset/022-add-messages.yml

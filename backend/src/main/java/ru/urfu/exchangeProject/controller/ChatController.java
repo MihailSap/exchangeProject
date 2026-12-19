@@ -1,0 +1,160 @@
+package ru.urfu.exchangeProject.controller;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+import ru.urfu.exchangeProject.PathsConstants;
+import ru.urfu.exchangeProject.dto.BaseResponse;
+import ru.urfu.exchangeProject.dto.chat.*;
+import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
+import ru.urfu.exchangeProject.dto.lot.LotResponse;
+import ru.urfu.exchangeProject.dto.review.ReviewStatistics;
+import ru.urfu.exchangeProject.dto.user.UserShortResponse;
+import ru.urfu.exchangeProject.exception.customEx.news.BadRequestException;
+import ru.urfu.exchangeProject.exception.globalEx.ForbiddenException;
+import ru.urfu.exchangeProject.mapper.ChatMapper;
+import ru.urfu.exchangeProject.mapper.LotMapper;
+import ru.urfu.exchangeProject.mapper.UserMapper;
+import ru.urfu.exchangeProject.model.chat.Chat;
+import ru.urfu.exchangeProject.model.chat.Message;
+import ru.urfu.exchangeProject.model.lot.Lot;
+import ru.urfu.exchangeProject.model.user.Role;
+import ru.urfu.exchangeProject.model.user.User;
+import ru.urfu.exchangeProject.service.AuthService;
+import ru.urfu.exchangeProject.service.ChatService;
+import ru.urfu.exchangeProject.service.ReviewService;
+import ru.urfu.exchangeProject.utils.UserValidationUtils;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@Tag(name = "Чаты")
+@RestController
+@RequestMapping(PathsConstants.ROOT + PathsConstants.CHATS)
+public class ChatController {
+
+    private final ChatService chatService;
+    private final AuthService authService;
+    private final ReviewService reviewService;
+    private final ChatMapper chatMapper;
+    private final LotMapper lotMapper;
+    private final UserMapper userMapper;
+
+    @Autowired
+    public ChatController(
+            ChatService chatService,
+            AuthService authService,
+            ReviewService reviewService,
+            ChatMapper chatMapper,
+            LotMapper lotMapper,
+            UserMapper userMapper
+    ) {
+        this.chatService = chatService;
+        this.authService = authService;
+        this.reviewService = reviewService;
+        this.chatMapper = chatMapper;
+        this.lotMapper = lotMapper;
+        this.userMapper = userMapper;
+    }
+
+    @Operation(description = "Список чатов пользователя")
+    @GetMapping
+    public BaseResponse<List<ChatResponse>> getByUser(){
+        User authenticatedUser = authService.getAuthenticatedUser();
+        List<Chat> chats = chatService.getByUser(authenticatedUser);
+
+        List<ChatResponse> responses = new ArrayList<>();
+        for(Chat chat : chats){
+            responses.add(mapToChatResponse(chat, authenticatedUser));
+        }
+
+        return new BaseResponse<>(responses);
+    }
+
+    @Operation(description = "Детали чата")
+    @GetMapping("/{id}")
+    public BaseResponse<ChatResponse> getById(@PathVariable("id") Long id){
+        User authenticatedUser = authService.getAuthenticatedUser();
+        Chat chat = chatService.getById(id);
+        validateChatMember(chat, authenticatedUser);
+
+        ChatResponse chatResponse = mapToChatResponse(chat, authenticatedUser);
+        return new BaseResponse<>(chatResponse);
+    }
+
+    @Operation(description = "Отправка сообщения")
+    @PostMapping("/{id}/messages")
+    public void sendMessage(@PathVariable("id") Long id, @RequestBody MessageRequest messageRequest){
+        User authenticatedUser = authService.getAuthenticatedUser();
+        UserValidationUtils.validateEmailConfirmed(authenticatedUser);
+        UserValidationUtils.validateUserStatus(authenticatedUser);
+
+        Chat chat = chatService.getById(id);
+        validateChatMember(chat, authenticatedUser);
+
+        chatService.createMessage(chat, authenticatedUser, messageRequest.text());
+    }
+
+    @Operation(description = "Получение сообщений из чата")
+    @GetMapping("/{id}/messages")
+    public BaseResponse<List<MessageResponse>> getMessages(@PathVariable("id") Long id){
+        User authenticatedUser = authService.getAuthenticatedUser();
+        Chat chat = chatService.getById(id);
+        validateChatMember(chat, authenticatedUser);
+
+        List<MessageResponse> messageResponses = chatMapper.mapToMessagesResponse(chat.getMessages());
+        return new BaseResponse<>(messageResponses);
+    }
+
+    @Operation(description = "Отметить сообщения как прочитанные")
+    @PostMapping("/{id}/read")
+    public void readMessages(@PathVariable("id") Long id, @RequestBody MessagesReadRequest messagesReadRequest){
+        User authenticatedUser = authService.getAuthenticatedUser();
+        UserValidationUtils.validateEmailConfirmed(authenticatedUser);
+        //TODO: Уточнить
+        // Замороженный пользователь может читать сообщения?
+        UserValidationUtils.validateUserStatus(authenticatedUser);
+
+        if(messagesReadRequest.ids() == null || messagesReadRequest.ids().isEmpty()){
+            throw new BadRequestException();
+        }
+        for(Long messageId : messagesReadRequest.ids()){
+            Message message = chatService.getMessageById(messageId);
+            if(message.getReadAt() != null || authenticatedUser.equals(message.getSender())){
+                throw new BadRequestException();
+            }
+            chatService.readMessage(message);
+        }
+    }
+
+    @Operation(description = "Получить id непрочитанных сообщений")
+    @GetMapping("/{id}/messages/unread")
+    public BaseResponse<MessagesUnreadResponse> getUnreadMessagesIds(@PathVariable("id") Long id){
+        User authenticatedUser = authService.getAuthenticatedUser();
+        Chat chat = chatService.getById(id);
+        validateChatMember(chat, authenticatedUser);
+        List<Long> unreadMessageIds = chatService.getUnreadMessageIds(chat, authenticatedUser);
+        return new BaseResponse<>(new MessagesUnreadResponse(unreadMessageIds));
+    }
+
+    private void validateChatMember(Chat chat, User user){
+        if(!user.equals(chat.getInitiator())
+                && !user.equals(chat.getRecipient())){
+            throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
+        }
+    }
+
+    private ChatResponse mapToChatResponse(Chat chat, User authenticatedUser){
+        int unreadMessagesCount = chatService.getUnreadMessageIds(chat, authenticatedUser).size();
+        Lot lot = chat.getLot();
+        User user = lot.getUser();
+        ReviewStatistics reviewStatistics = reviewService.getReviewStatistics(user.getId());
+        LotResponse lotResponse = lotMapper.mapToLotResponse(lot, reviewStatistics);
+        UserShortResponse userShortResponse = userMapper.mapToUserShortResponse(authenticatedUser, reviewStatistics);
+        Message lastMessage = chatService.getLastMessage(chat);
+        MessageShortResponse messageShortResponse = chatMapper.mapToMessageShortResponse(lastMessage);
+        return chatMapper.mapToChatResponse(
+                chat, lotResponse, userShortResponse, messageShortResponse, unreadMessagesCount);
+    }
+}

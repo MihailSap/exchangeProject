@@ -119,14 +119,6 @@ public class UserServiceImpl implements UserService {
             user.setName(normalizedName);
         }
 
-        String newEmail = userUpdateRequest.email();
-        if(newEmail != null && !newEmail.isBlank()){
-            if(isExistsByEmail(newEmail)){
-                throw new EmailExistsException();
-            }
-            user.setEmail(newEmail);
-        }
-
         String contacts = userUpdateRequest.contacts();
         if(contacts != null){
             user.setContacts(contacts.trim());

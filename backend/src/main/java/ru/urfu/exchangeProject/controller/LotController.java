@@ -261,7 +261,10 @@ public class LotController {
 
         Lot lot = lotService.getById(lotId);
         validateOwner(user, lot.getUser());
-        if(lot.getStatus() == LotStatus.DELETED || lot.getStatus() == LotStatus.COMPLETED){
+        if(lot.getStatus() == LotStatus.DELETED
+                || lot.getStatus() == LotStatus.COMPLETED
+                || lot.getStatus() == LotStatus.IN_EXCHANGE
+                || lot.getStatus() == LotStatus.REJECTED){
             throw new LotConflictException();
         }
         offerService.rejectOffersByLotAndDeleteLot(lot, lot.getOffers(), lot.getOffersAsTarget());

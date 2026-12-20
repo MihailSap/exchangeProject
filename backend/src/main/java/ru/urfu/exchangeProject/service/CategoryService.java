@@ -22,4 +22,6 @@ public interface CategoryService {
     Category update(Category category, CategoryUpdateRequest request) throws CategoryNotFound;
 
     Category softDelete(Category category);
+
+    void delete(Category category);
 }

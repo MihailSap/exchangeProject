@@ -7,7 +7,7 @@ import ru.urfu.exchangeProject.exception.customEx.news.EmailConfirmationTokenInv
 import ru.urfu.exchangeProject.exception.customEx.news.RateLimitExceededException;
 import ru.urfu.exchangeProject.exception.globalEx.UnauthorizedException;
 import ru.urfu.exchangeProject.model.jwt.JwtToken;
-import ru.urfu.exchangeProject.service.AuthService;
+import ru.urfu.exchangeProject.service.*;
 
 import io.jsonwebtoken.Claims;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,9 +21,6 @@ import ru.urfu.exchangeProject.exception.customEx.UserNotFoundException;
 import ru.urfu.exchangeProject.exception.customEx.news.EmailExistsException;
 import ru.urfu.exchangeProject.model.jwt.RefreshToken;
 import ru.urfu.exchangeProject.model.user.User;
-import ru.urfu.exchangeProject.service.EmailService;
-import ru.urfu.exchangeProject.service.RefreshTokenService;
-import ru.urfu.exchangeProject.service.UserService;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -43,6 +40,7 @@ public class AuthServiceImpl implements AuthService {
     private final RefreshTokenService refreshTokenService;
     private final JwtProvider jwtProvider;
     private final PasswordEncoder passwordEncoder;
+    private final NotificationsSettingsService notificationsSettingsService;
 
     @Autowired
     public AuthServiceImpl(
@@ -50,12 +48,15 @@ public class AuthServiceImpl implements AuthService {
             EmailService emailService,
             JwtProvider jwtProvider,
             RefreshTokenService refreshTokenService,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            NotificationsSettingsService notificationsSettingsService
+    ) {
         this.userService = userService;
         this.emailService = emailService;
         this.jwtProvider = jwtProvider;
         this.refreshTokenService = refreshTokenService;
         this.passwordEncoder = passwordEncoder;
+        this.notificationsSettingsService = notificationsSettingsService;
     }
 
     @Transactional(readOnly = true)
@@ -206,6 +207,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         User user = userService.create(request);
+        notificationsSettingsService.createDefault(user);
         sendConfirmation(user);
         return user;
     }

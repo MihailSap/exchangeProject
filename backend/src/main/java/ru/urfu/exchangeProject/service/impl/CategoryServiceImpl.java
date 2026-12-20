@@ -132,4 +132,15 @@ public class CategoryServiceImpl implements CategoryService {
         category.setActive(false);
         return categoryRepository.save(category);
     }
+
+    @Transactional
+    @Override
+    public void delete(Category category){
+        List<Category> categoryChildren = category.getChildren();
+        for(Category childCategory : categoryChildren){
+            childCategory.setParent(null);
+        }
+        categoryChildren.clear();
+        categoryRepository.delete(category);
+    }
 }

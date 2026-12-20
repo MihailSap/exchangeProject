@@ -85,7 +85,7 @@ public class ComplaintsController {
             throw new BadRequestException();
         }
         long complaintsCountFor24Hours = complaintService.countLast24Hours(authenticatedUser);
-        if(complaintsCountFor24Hours > 10){
+        if(complaintsCountFor24Hours >= 10){
             throw new RateLimitExceededException();
         }
 

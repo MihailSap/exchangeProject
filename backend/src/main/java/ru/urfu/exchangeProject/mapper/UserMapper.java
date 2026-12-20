@@ -60,9 +60,7 @@ public class UserMapper {
                 user.getContacts(),
                 user.isEmailConfirmed(),
                 reviewStatistics,
-                user.getCreatedAt(),
-                List.of(),
-                List.of()
+                user.getCreatedAt()
         );
     }
 

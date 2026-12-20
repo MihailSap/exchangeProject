@@ -20,10 +20,6 @@ public record UserPublicProfileResponse(
         @JsonProperty("review_statistics")
         ReviewStatistics reviewStatistics,
         @JsonProperty("created_at")
-        Instant createdAt,
-        @JsonProperty("active_lots")
-        List<Object> activeLots, //FIXME
-        @JsonProperty("recent_reviews")
-        List<Object> recentReviews //FIXME
+        Instant createdAt
 ) {
 }

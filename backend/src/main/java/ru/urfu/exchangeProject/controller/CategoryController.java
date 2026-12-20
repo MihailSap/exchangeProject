@@ -95,13 +95,21 @@ public class CategoryController {
         return new BaseResponse<>(categoryResponse);
     }
 
-    @Operation(description = "Удаление категории")
+    @Operation(description = "Мягкое удаление категории")
     @PreAuthorize("hasAuthority('ADMIN')")
-    @DeleteMapping("/{id}")
-    public BaseResponse<CategoryResponse> delete(@PathVariable("id") Long id) throws CategoryNotFound {
+    @DeleteMapping("/{id}/soft")
+    public BaseResponse<CategoryResponse> softDelete(@PathVariable("id") Long id) throws CategoryNotFound {
         Category category = categoryService.findById(id);
         Category inactiveCategory = categoryService.softDelete(category);
         CategoryResponse categoryResponse = categoryMapper.mapToCategoryResponse(inactiveCategory, null);
         return new BaseResponse<>(categoryResponse);
+    }
+
+    @Operation(description = "Удаление категории")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    @DeleteMapping("/{id}/soft")
+    public void delete(@PathVariable("id") Long id) throws CategoryNotFound {
+        Category category = categoryService.findById(id);
+        categoryService.delete(category);
     }
 }

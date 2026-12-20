@@ -12,11 +12,13 @@ import ru.urfu.exchangeProject.PathsConstants;
 import ru.urfu.exchangeProject.dto.BaseResponse;
 import ru.urfu.exchangeProject.dto.auth.*;
 import ru.urfu.exchangeProject.dto.email.EmailConfirmRequest;
+import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
 import ru.urfu.exchangeProject.dto.user.UserRegisterResponse;
 import ru.urfu.exchangeProject.dto.user.UserResponse;
 import ru.urfu.exchangeProject.exception.customEx.*;
 import ru.urfu.exchangeProject.exception.customEx.news.AccountFrozenException;
 import ru.urfu.exchangeProject.exception.customEx.news.InvalidCredentialsException;
+import ru.urfu.exchangeProject.exception.globalEx.UnauthorizedException;
 import ru.urfu.exchangeProject.mapper.UserMapper;
 import ru.urfu.exchangeProject.model.jwt.JwtToken;
 import ru.urfu.exchangeProject.model.user.User;
@@ -31,19 +33,16 @@ import ru.urfu.exchangeProject.service.UserService;
 public class AuthController {
 
     private final AuthService authService;
-    private final NotificationsSettingsService notificationsSettingsService;
     private final UserService userService;
     private final UserMapper userMapper;
 
     @Autowired
     public AuthController(
             AuthService authService,
-            NotificationsSettingsService notificationsSettingsService,
             UserService userService,
             UserMapper userMapper
     ) {
         this.authService = authService;
-        this.notificationsSettingsService = notificationsSettingsService;
         this.userService = userService;
         this.userMapper = userMapper;
     }
@@ -53,7 +52,6 @@ public class AuthController {
     @PostMapping("/register")
     public BaseResponse<UserRegisterResponse> register(@RequestBody @Valid RegisterRequest request) {
         User user = authService.register(request);
-        notificationsSettingsService.createDefault(user);
         UserRegisterResponse userResponse = userMapper.mapToUserRegisterResponse(user);
         return new BaseResponse<>(userResponse);
     }
@@ -83,8 +81,12 @@ public class AuthController {
     @PostMapping("/token")
     public BaseResponse<JwtResponse> getNewAccessToken(@RequestBody RefreshJwtRequest request)
             throws UserNotFoundException, RefreshTokenNotFoundException {
-        JwtResponse jwtResponse = authService.getAccessToken(request.refreshToken());
-        return new BaseResponse<>(jwtResponse);
+        try{
+            JwtResponse jwtResponse = authService.getAccessToken(request.refreshToken());
+            return new BaseResponse<>(jwtResponse);
+        } catch (Exception e){
+            throw new UnauthorizedException(ErrorCode.UNAUTHORIZED);
+        }
     }
 
     @SecurityRequirement(name = "bearerAuth")

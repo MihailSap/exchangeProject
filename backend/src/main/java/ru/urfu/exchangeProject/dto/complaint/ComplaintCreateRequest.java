@@ -2,6 +2,7 @@ package ru.urfu.exchangeProject.dto.complaint;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import ru.urfu.exchangeProject.model.complaint.ComplaintReason;
 import ru.urfu.exchangeProject.model.complaint.ComplaintTargetType;
 
@@ -20,6 +21,7 @@ public record ComplaintCreateRequest(
         ComplaintReason reason,
         @JsonProperty("custom_reason")
         String customReason,
+        @Size(max = 500)
         String comment,
         @JsonProperty("attachment_urls")
         List<String> attachmentUrls

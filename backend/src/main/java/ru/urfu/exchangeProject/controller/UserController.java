@@ -27,7 +27,6 @@ import ru.urfu.exchangeProject.service.UserService;
 import java.util.*;
 
 @Tag(name = "Управление пользователями")
-@SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping(PathsConstants.ROOT + PathsConstants.USERS)
 public class UserController {
@@ -61,7 +60,7 @@ public class UserController {
             @RequestParam(name = "per_page", defaultValue = "20") int perPage,
             @RequestParam(required = false) String sort
     ) throws UserNotFoundException {
-        if (page < 1 || perPage < 1 || perPage > 100_000) {
+        if (page < 1 || perPage < 1 || perPage > 10_000) {
             throw new BadRequestException();
         }
         userService.getById(userId);
@@ -76,6 +75,7 @@ public class UserController {
     }
 
     @Operation(description = "Получение профиля текущего пользователя")
+    @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/me")
     public BaseResponse<UserProfileResponse> getCurrentUser() throws UserNotFoundException {
         User user = authService.getAuthenticatedUser();
@@ -85,6 +85,7 @@ public class UserController {
     }
 
     @Operation(description = "Обновление профиля текущего пользователя")
+    @SecurityRequirement(name = "bearerAuth")
     @PatchMapping(value = "/me", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public BaseResponse<UserProfileResponse> updateCurrentUser(@Valid @ModelAttribute UserUpdateRequest userUpdateRequest)
             throws UserNotFoundException {
@@ -96,6 +97,7 @@ public class UserController {
     }
 
     @Operation(description = "Удаление аватара текущего пользователя")
+    @SecurityRequirement(name = "bearerAuth")
     @DeleteMapping("/me/avatar")
     public BaseResponse<UserProfileResponse> deleteAvatar() throws UserNotFoundException {
         User user = authService.getAuthenticatedUser();
@@ -106,6 +108,7 @@ public class UserController {
     }
 
     @Operation(description = "Получение публичного профиля пользователя")
+    @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/{userId}")
     public BaseResponse<UserPublicProfileResponse> getUserPublicProfile(@PathVariable("userId") long userId)
             throws UserNotFoundException {

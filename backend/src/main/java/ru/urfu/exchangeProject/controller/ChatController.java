@@ -140,6 +140,9 @@ public class ChatController {
             if(authenticatedUser.equals(message.getSender())){
                 throw new BadRequestException();
             }
+            if(message.getReadAt() != null){
+                continue;
+            }
             chatService.readMessage(message);
         }
     }

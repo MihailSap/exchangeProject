@@ -27,7 +27,6 @@ import ru.urfu.exchangeProject.utils.UserValidationUtils;
 import java.time.Instant;
 
 @Tag(name = "Отзывы")
-@SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping(PathsConstants.ROOT + PathsConstants.REVIEWS)
 public class ReviewsController {
@@ -54,6 +53,7 @@ public class ReviewsController {
     }
 
     @Operation(description = "Создание отзыва")
+    @SecurityRequirement(name = "bearerAuth")
     @PostMapping
     public BaseResponse<ReviewResponse> create(@RequestBody @Valid ReviewCreateRequest reviewCreateRequest){
         User authenticatedUser = authService.getAuthenticatedUser();
@@ -79,6 +79,7 @@ public class ReviewsController {
     }
 
     @Operation(description = "Редактирование отзыва")
+    @SecurityRequirement(name = "bearerAuth")
     @PatchMapping("/{id}")
     public BaseResponse<ReviewResponse> update(
             @PathVariable("id") Long id, @RequestBody @Valid ReviewUpdateRequest reviewUpdateRequest){
@@ -102,6 +103,7 @@ public class ReviewsController {
     }
 
     @Operation(description = "Удаление отзыва")
+    @SecurityRequirement(name = "bearerAuth")
     @DeleteMapping("/{id}")
     public BaseResponse<ReviewResponse> delete(@PathVariable("id") Long id){
         User authenticatedUser = authService.getAuthenticatedUser();
@@ -116,6 +118,7 @@ public class ReviewsController {
     }
 
     @Operation(description = "Создание комментария к отзыву")
+    @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/{id}/comments")
     public BaseResponse<ReviewCommentResponse> createComment(@PathVariable("id") Long id,
             @Valid @RequestBody ReviewCommentCreateRequest request){

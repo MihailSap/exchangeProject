@@ -72,7 +72,7 @@ public class OfferController {
             @RequestParam(required = false) String direction,
             @RequestParam(required = false) String status
     ) {
-        if (page < 1 || perPage < 1 || perPage > 100_000) {
+        if (page < 1 || perPage < 1 || perPage > 10_000) {
             throw new BadRequestException();
         }
 

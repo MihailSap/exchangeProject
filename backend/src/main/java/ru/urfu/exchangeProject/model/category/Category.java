@@ -20,7 +20,7 @@ public class Category extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_id")
     private Category parent;
-    @OneToMany(mappedBy = "parent", cascade = CascadeType.REMOVE)
+    @OneToMany(mappedBy = "parent")
     private List<Category> children = new ArrayList<>();
     @OneToMany(mappedBy = "category")
     private List<Lot> lots = new ArrayList<>();

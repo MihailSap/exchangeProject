@@ -106,6 +106,7 @@ public class ModerationController {
         complaintService.process(complaint, authenticatedAdmin, request);
     }
 
+
     @Operation(description = "Получение жалоб")
     @GetMapping("/complaints")
     public Page<Complaint> getAll(
@@ -113,7 +114,7 @@ public class ModerationController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(name = "per_page", defaultValue = "20") int perPage
     ) {
-        if(page < 1 || perPage < 1 || perPage > 100_000){
+        if(page < 1 || perPage < 1 || perPage > 10_000){
             throw new BadRequestException();
         }
         return complaintService.getAll(status, page, perPage);

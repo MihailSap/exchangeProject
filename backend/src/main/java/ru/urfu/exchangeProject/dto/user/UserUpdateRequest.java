@@ -6,8 +6,8 @@ import org.springframework.web.multipart.MultipartFile;
 import ru.urfu.exchangeProject.validation.Region;
 
 public record UserUpdateRequest(
-        String email,
         String name,
+        @Size(max = 500)
         String contacts,
         @Region
         String region,

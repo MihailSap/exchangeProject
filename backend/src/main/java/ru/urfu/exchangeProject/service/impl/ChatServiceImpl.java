@@ -16,10 +16,7 @@ import ru.urfu.exchangeProject.repository.MessageRepository;
 import ru.urfu.exchangeProject.service.ChatService;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
+import java.util.*;
 
 @Service
 public class ChatServiceImpl implements ChatService {
@@ -54,6 +51,12 @@ public class ChatServiceImpl implements ChatService {
     public Chat getById(Long id) {
         return chatRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.CHAT_NOT_FOUND));
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Optional<Chat> getByUsersAndLot(User initiator, User recipient, Lot lot){
+        return chatRepository.findByInitiatorAndRecipientAndLot(initiator, recipient, lot);
     }
 
     @Transactional(readOnly = true)

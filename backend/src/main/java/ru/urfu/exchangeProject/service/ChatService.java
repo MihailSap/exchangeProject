@@ -7,11 +7,13 @@ import ru.urfu.exchangeProject.model.offer.Offer;
 import ru.urfu.exchangeProject.model.user.User;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface ChatService {
     List<Chat> getByUser(User user);
     Chat getById(Long id);
     Message getMessageById(Long id);
+    Optional<Chat> getByUsersAndLot(User initiator, User recipient, Lot lot);
     int getUnreadMessagesCount(Chat chat);
     List<Long> getUnreadMessageIds(Chat chat, User user);
     Message getLastMessage(Chat chat);

@@ -1,38 +1,52 @@
 "use client";
 
-import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import styles from "./Offers.module.scss";
 
-import type { OfferPartnerPreview } from "@/src/entities/offer";
+import type { Offer, OfferPartnerPreview, ServerOffer } from "@/src/entities/offer";
 import type { FormEvent } from "react";
 
-import { submitLocalOfferReview } from "@/src/entities/offer";
+import { previewOffer, submitLocalOfferReview, submitOfferReview } from "@/src/entities/offer";
+import { readReview, readReviewBook, rememberReview, subscribeReviews } from "@/src/entities/review";
+import { readSession } from "@/src/entities/session";
 import { useOfferFeedback } from "@/src/features/offer-flow";
+import { dataSources } from "@/src/shared/config/data-sources";
 import { FormField } from "@/src/shared/ui/form-field";
 import { Icon } from "@/src/shared/ui/icon";
+import { RatingPicker } from "@/src/shared/ui/stars";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
 import { OfferPartner } from "@/src/widgets/offer-list";
 
 const limit = 1_000;
-const scores = [1, 2, 3, 4, 5];
 
-export function OfferReview({ offerId, viewerId, alreadyReviewed, partner, partnerHref }: {
-  offerId: number;
+export function OfferReview({ offer, viewerId, alreadyReviewed, partner, partnerHref, local = false }: {
+  offer: Offer | ServerOffer;
+  local?: boolean;
   viewerId: number;
   alreadyReviewed: boolean;
-  partner: OfferPartnerPreview;
+  partner: Pick<OfferPartnerPreview, "name" | "tone"> & Partial<Pick<OfferPartnerPreview, "rating" | "reviews">>;
   partnerHref: string;
 }) {
   const report = useOfferFeedback();
   const { notify } = useToast();
   const [rating, setRating] = useState(0);
-  const [hover, setHover] = useState<number>();
   const [text, setText] = useState("");
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
+  const source = local ? "mock" : dataSources.reviews;
   const [submitted, setSubmitted] = useState(alreadyReviewed);
+  const scopeId = offer.id;
+  useEffect(() => {
+    const sync = () => {
+      const book = readReviewBook(source, viewerId);
+      setSubmitted(alreadyReviewed || book.reviews.some((review) => review.authorId === viewerId && review.offerId === scopeId && (review.offerSource ?? (source === "api" ? "server" : "local")) === (local ? "local" : "server") && !book.deleted.includes(review.id)));
+    };
+
+    sync();
+
+    return subscribeReviews(sync);
+  }, [source, viewerId, scopeId, alreadyReviewed, local]);
   const error = text.length > limit ? `Не более ${limit} символов.` : undefined;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -41,7 +55,27 @@ export function OfferReview({ offerId, viewerId, alreadyReviewed, partner, partn
 
     setBusy(true);
     try {
-      await submitLocalOfferReview(viewerId, offerId, rating, text.trim());
+      if (source === "api") {
+        const response = await submitOfferReview(offer.id, rating, text.trim());
+        rememberReview("api", viewerId, readReview(response));
+      } else {
+        if (local) await submitLocalOfferReview(viewerId, offer.id, rating, text.trim());
+
+        const incoming = offer.recipientId === viewerId;
+        const lotIds = incoming ? offer.offeredLotIds : [offer.targetLotId];
+        const lotTitles = "server" in offer
+          ? Object.fromEntries((incoming ? offer.server.offered : [offer.server.target]).map((lot) => [lot.id, lot.label]))
+          : Object.fromEntries(previewOffer(offer, viewerId).theirs.map((lot) => [Number(lot.id), lot.title]));
+
+        const now = new Date();
+        rememberReview("mock", viewerId, {
+          id: now.getTime(), authorId: viewerId, recipientId: incoming ? offer.initiatorId : offer.recipientId,
+          lotId: lotIds[0], lotIds, offerId: offer.id, offerSource: local ? "local" : "server", rating, text: text.trim() || null,
+          createdAt: now.toISOString(), lockedAt: new Date(now.getTime() + 86400_000).toISOString(),
+          authorName: readSession()?.user.name, recipientName: partner.name, lotTitles, comments: [],
+        });
+      }
+
       setSubmitted(true);
       notify({ kind: "success", title: "Отзыв опубликован" });
     } catch (cause: unknown) {
@@ -65,29 +99,7 @@ export function OfferReview({ offerId, viewerId, alreadyReviewed, partner, partn
         </p>
       ) : (
         <>
-          <fieldset className={styles.rating} disabled={busy}>
-            <legend>Ваша оценка</legend>
-            <div className={styles.stars} onPointerLeave={() => setHover(undefined)}>
-              {scores.map((score) => (
-                <label className={styles.star} key={score} onPointerEnter={() => setHover(score)}>
-                  <input
-                    type="radio"
-                    name="rating"
-                    value={score}
-                    checked={rating === score}
-                    onChange={() => setRating(score)}
-                    aria-label={`Оценка ${score} из 5`}
-                    required
-                  />
-                  <span aria-hidden="true">
-                    {score <= (hover ?? rating)
-                      ? <Icon name="star" />
-                      : <Image src="/images/offers/review-star.svg" alt="" width={28} height={28} />}
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <RatingPicker rating={rating} onChange={setRating} disabled={busy} />
           <FormField
             label="Расскажите об обмене"
             optional

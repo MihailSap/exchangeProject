@@ -13,7 +13,7 @@ export function useChatAccess() {
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const userId = user?.id;
-  const forbidden = Boolean(user && (user.status !== "ACTIVE" || user.emailConfirmed === false));
+  const forbidden = Boolean(user && user.status !== "FROZEN" && (user.status !== "ACTIVE" || user.emailConfirmed === false));
 
   useEffect(() => {
     if (!ready) return;
@@ -30,7 +30,7 @@ export function useChatAccess() {
       void updateSessionProfile().then((profile) => {
         if (!active) return;
 
-        if (profile.status === "ACTIVE" && profile.emailConfirmed) {
+        if (profile.status === "FROZEN" || (profile.status === "ACTIVE" && profile.emailConfirmed)) {
           setVerified(profile.id);
           setError("");
         } else {
@@ -62,7 +62,7 @@ export function useChatAccess() {
   }, [ready, userId, forbidden, attempt, notify, router]);
 
   return {
-    account: ready && user?.status === "ACTIVE" && user.emailConfirmed === true && verified === userId ? userId : undefined,
+    account: ready && user && (user.status === "FROZEN" || (user.status === "ACTIVE" && user.emailConfirmed === true)) && verified === userId ? userId : undefined,
     error,
     retry: () => {
       setError("");

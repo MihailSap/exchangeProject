@@ -66,6 +66,7 @@ export function LotCard({
         <span className={`${styles.status} ${styles[lot.status]}`}>
           {LOT_STATUS_LABELS[lot.status]}
         </span>
+        {own && lot.status === "REJECTED" && lot.reject_reason && <p className={styles.rejection}>{lot.reject_reason}</p>}
       </div>
       <div className={styles.actions}>
         {own ? (

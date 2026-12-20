@@ -290,3 +290,9 @@
 .menu a {
   text-decoration: none;
 }
+
+.copy .rejection {
+  color: var(--color-error);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

@@ -22,7 +22,9 @@ import {
   notificationText,
   retainNotifications,
 } from "../model/notifications";
+import { useComplaintWarnings } from "../model/use-complaint-warnings";
 import { useNotificationSettings } from "../model/use-notification-settings";
+import { useServerNotificationState } from "../model/use-server-notification-state";
 import { useServerNotifications } from "../model/use-server-notifications";
 
 import type {
@@ -32,6 +34,7 @@ import type {
 } from "../model/notifications";
 import type { ReactNode } from "react";
 
+import { markComplaintWarnings } from "@/src/entities/complaint";
 import { useSession, updateSessionProfile } from "@/src/entities/session";
 import { dataSources } from "@/src/shared/config/data-sources";
 import { isRecord } from "@/src/shared/lib/validation";
@@ -81,6 +84,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const status = user?.status;
   const settings = useNotificationSettings(ready ? userId : undefined);
   const remote = useServerNotifications(serverFeed && ready ? userId : undefined);
+  const remoteState = useServerNotificationState(serverFeed && ready ? userId : undefined);
+  const seenRemote = useRef<{ userId: number; ids: Set<string>; newest: number } | undefined>(undefined);
+  const complaintWarnings = useComplaintWarnings(ready && dataSources.complaints === "mock" ? userId : undefined);
   const { notify } = useToast();
   const [state, setState] = useState<State | null>(null);
   const stateRef = useRef(state);
@@ -129,6 +135,40 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("storage", sync);
     };
   }, [ready, userId, commit]);
+  useEffect(() => {
+    if (!ready || !userId) return;
+
+    const refresh = () => {
+      if (document.visibilityState === "visible") void updateSessionProfile().catch(() => undefined);
+    };
+
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(refresh, 15_000);
+
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
+    };
+  }, [ready, userId]);
+
+  useEffect(() => {
+    if (!serverFeed || !userId || remote.feed.loading || remote.feed.error || remote.feed.page !== 1) return;
+
+    const items = remote.feed.items;
+    const previous = seenRemote.current;
+    const newest = Math.max(0, ...items.map((item) => Date.parse(item.createdAt)));
+    seenRemote.current = { userId, ids: new Set(items.map((item) => item.id)), newest };
+    if (!previous || previous.userId !== userId || document.visibilityState !== "visible") return;
+
+    const important = ["NEW_OFFER", "OFFER_ACCEPTED", "OFFER_DECLINED", "CHAT_MESSAGE", "NEW_REVIEW", "LOT_REJECTED", "EXCHANGE_COMPLETED", "EXCHANGE_CANCELLED"];
+    items.filter((item) => item.unread && !previous.ids.has(item.id) && Date.parse(item.createdAt) >= previous.newest &&
+      (item.priority === "IMPORTANT" || important.includes(item.type ?? "")) && !["ACCOUNT_FROZEN", "MODERATOR_WARNING"].includes(item.type ?? "")
+    ).slice(0, 3).reverse().forEach((item) => notify({
+      kind: item.type === "LOT_REJECTED" ? "error" : "info", title: item.type === "LOT_REJECTED" ? `! ${item.title}` : item.title,
+      description: item.text, duration: 10_000,
+    }));
+  }, [remote.feed, userId, notify]);
+
   const receive = useCallback(
     (event: NotificationEvent) => {
       const current = stateRef.current;
@@ -187,15 +227,21 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         (item) =>
           item.type === "ACCOUNT_UNFROZEN" && Date.parse(item.createdAt) > Date.now() - 5000,
       )
-    )
-      receive({
-        id: `unfrozen:${Date.now()}`,
-        type: "ACCOUNT_UNFROZEN",
-        createdAt: new Date().toISOString(),
-      });
+    ) {
+      if (serverFeed) {
+        notify({ kind: "success", title: "Аккаунт разморожен", description: "Все функции сайта снова доступны вам." });
+        void remote.load("refresh");
+      } else {
+        receive({
+          id: `unfrozen:${Date.now()}`,
+          type: "ACCOUNT_UNFROZEN",
+          createdAt: new Date().toISOString(),
+        });
+      }
+    }
 
     lastStatus.current = { id: userId, status };
-  }, [userId, status, receive]);
+  }, [userId, status, receive, notify, remote.load]);
   useEffect(() => {
     if (serverFeed) return;
 
@@ -216,11 +262,41 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   );
 
   const localItems = state?.userId === userId ? state?.items : undefined;
+  const markWarning = useCallback((id?: string, acknowledge = false) => {
+    if (!userId || dataSources.complaints !== "mock") return;
+
+    void markComplaintWarnings(userId, id, acknowledge).catch((failure: unknown) => notify({
+      kind: "error", title: failure instanceof Error ? failure.message : "Не удалось обновить уведомление",
+    }));
+  }, [userId, notify]);
+
+  const remotelyAcknowledged = (item: DisplayNotification) => "serverId" in item &&
+    (item.acknowledged === true || remoteState.state?.acknowledged.includes(item.id));
+
+  const remoteItems = remote.feed.items.filter((item) =>
+    (item.type === "MODERATOR_WARNING" && !remotelyAcknowledged(item)) ||
+    (!remoteState.state?.dismissed.includes(item.id) && Date.parse(item.createdAt) > (remoteState.state?.clearedAt ?? 0)),
+  );
+
+  const removeRemote = (id?: string) => {
+    const next = id ? remote.feed.items.find((item) => item.id === id) : undefined;
+    if (next?.type === "MODERATOR_WARNING" && !remotelyAcknowledged(next)) return;
+
+    const cutoff = Date.now();
+    void remote.load("mark", id).then((success) => {
+      if (!success) return;
+
+      remoteState.change((current) => id ? { ...current, dismissed: [...new Set([...current.dismissed, id])] } : { ...current, clearedAt: cutoff });
+    });
+  };
+
   const value = useMemo<Context>(
     () => ({
       ...settings,
-      items: serverFeed ? remote.feed.items : localItems ?? [],
-      unread: serverFeed ? remote.feed.unreadCount : localItems?.filter((item) => item.unread).length ?? 0,
+      items: [...(serverFeed ? remoteItems : localItems ?? []), ...(complaintWarnings ?? [])]
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
+      unread: (serverFeed ? remote.feed.unreadCount : localItems?.filter((item) => item.unread).length ?? 0)
+        + (complaintWarnings?.filter((item) => item.unread).length ?? 0),
       serverFeed,
       loading: serverFeed && remote.feed.loading,
       error: serverFeed ? remote.feed.error : "",
@@ -233,6 +309,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       },
       receive,
       markRead: (id) => {
+        if (!id || id.startsWith("complaint-warning:")) markWarning(id);
+
+        if (id?.startsWith("complaint-warning:")) return;
+
         if (serverFeed) {
           void remote.load("mark", id);
 
@@ -246,12 +326,12 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           ),
         }));
       },
-      remove: (id) =>
+      remove: (id) => serverFeed ? removeRemote(id) :
         mutate((current) => ({
           ...current,
           items: current.items.filter((item) => item.id !== id),
         })),
-      clear: () =>
+      clear: () => serverFeed ? removeRemote() :
         mutate((current) => ({
           ...current,
           items: current.items.filter(
@@ -259,19 +339,19 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           ),
         })),
     }),
-    [localItems, mutate, receive, remote, settings],
+    [complaintWarnings, localItems, markWarning, mutate, receive, remote, remoteItems, remoteState.state, settings],
   );
 
-  const warning = localItems?.find(
+  const warning = complaintWarnings?.find((item) => !item.acknowledged) ?? remote.feed.items.find((item) => item.type === "MODERATOR_WARNING" && !remotelyAcknowledged(item)) ?? localItems?.find(
     (item) => item.type === "MODERATOR_WARNING" && !item.acknowledged,
   );
 
-  const frozen = localItems?.find((item) => item.type === "ACCOUNT_FROZEN");
+  const frozen = remote.feed.items.find((item) => item.type === "ACCOUNT_FROZEN") ?? localItems?.find((item) => item.type === "ACCOUNT_FROZEN");
   const frozenText = frozen
     ? notificationText(frozen).text
     : user?.frozenReason
-      ? `Ваш аккаунт заморожен. Причина: ${user.frozenReason}. Для разморозки обратитесь в поддержку.`
-      : "Ваш аккаунт заморожен. Для разморозки обратитесь в поддержку.";
+      ? `Ваш аккаунт заморожен. Причина: ${user.frozenReason}.`
+      : "Ваш аккаунт заморожен.";
 
   return (
     <NotificationsContext.Provider value={value}>
@@ -282,14 +362,27 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           <button
             className={styles.accept}
             type="button"
-            onClick={() =>
+            onClick={() => {
+              if ("serverId" in warning) {
+                remoteState.change((current) => ({ ...current, acknowledged: [...new Set([...current.acknowledged, warning.id])] }));
+                if (warning.unread) void remote.load("mark", warning.id);
+
+                return;
+              }
+
+              if (warning.id.startsWith("complaint-warning:")) {
+                markWarning(warning.id, true);
+
+                return;
+              }
+
               mutate((current) => ({
                 ...current,
                 items: current.items.map((item) =>
                   item.id === warning.id ? { ...item, acknowledged: true, unread: false } : item,
                 ),
-              }))
-            }
+              }));
+            }}
           >
             Ознакомлен
           </button>

@@ -1,4 +1,4 @@
-import { dataSources } from "@/src/shared/config/data-sources";
+import { configuredOfferPath } from "@/src/entities/offer";
 import { isRecord } from "@/src/shared/lib/validation";
 
 export const NOTIFICATION_TYPES = [
@@ -29,6 +29,7 @@ export type NotificationEvent = {
   lotTitle?: string;
   offerId?: number;
   chatId?: number;
+  messageId?: string;
   reviewId?: number;
   reason?: string;
 };
@@ -46,6 +47,8 @@ export type ServerNotification = {
   title: string;
   text: string;
   href: string | null;
+  acknowledged?: boolean;
+  priority?: string | null;
 };
 export type DisplayNotification = NotificationItem | ServerNotification;
 
@@ -70,6 +73,7 @@ export function isNotificationEvent(value: unknown): value is NotificationEvent 
       (key) =>
         value[key] === undefined || (Number.isSafeInteger(value[key]) && Number(value[key]) > 0),
     ) &&
+    (value.messageId === undefined || (typeof value.messageId === "string" && /^[a-zA-Z0-9-]+$/.test(value.messageId))) &&
     ["lotTitle", "reason"].every(
       (key) =>
         value[key] === undefined || (typeof value[key] === "string" && value[key].length <= 3000),
@@ -149,7 +153,7 @@ export function notificationText(item: (NotificationEvent & { count?: number }) 
   const texts: Record<NotificationType, [string, string]> = {
     ACCOUNT_FROZEN: [
       "Аккаунт заморожен",
-      `Ваш аккаунт заморожен. Причина: ${reason}. Для разморозки обратитесь в поддержку.`,
+      `Ваш аккаунт заморожен. Причина: ${reason}.`,
     ],
     MODERATOR_WARNING: [
       "Предупреждение модератора",
@@ -192,22 +196,28 @@ export function notificationHref(item: NotificationEvent | ServerNotification): 
 
     if (/^\/(?:lots|users)\/[1-9]\d*$/.test(link) || link === "/profile") return link;
 
-    if (/^\/chats\/[a-zA-Z0-9-]+$/.test(link)) return link;
+    const chat = link.match(/^\/chats\/([a-zA-Z0-9-]+)(?:[#?](?:message[-=])([a-zA-Z0-9-]+))?$/);
+    if (chat) return chat[2] ? `/chats?chat=${chat[1]}&message=${chat[2]}` : link;
 
-    if (dataSources.reviews === "api" && /^\/profile\?section=reviews(?:#review-[1-9]\d*)?$/.test(link)) return link;
+    if (/^\/chats\?chat=[a-zA-Z0-9-]+(?:&message=[a-zA-Z0-9-]+)?$/.test(link)) return link;
 
-    if (dataSources.offers === "api" && /^\/offers(?:\/[1-9]\d*(?:\/(?:success|closed))?)?$/.test(link)) return link;
+    if (/^\/profile\?section=reviews(?:#review-[1-9]\d*)?$/.test(link)) return link;
+
+    const review = link.match(/^\/reviews\/([1-9]\d*)$/);
+    if (review) return `/profile?section=reviews#review-${review[1]}`;
+
+    if (/^\/offers(?:\/[1-9]\d*(?:\/(?:success|closed))?)?$/.test(link)) return link;
 
     return "/profile";
   }
 
-  if (item.type === "CHAT_MESSAGE" && item.chatId) return `/chats/${encodeURIComponent(item.chatId)}`;
+  if (item.type === "CHAT_MESSAGE" && item.chatId) return item.messageId ? `/chats?chat=${item.chatId}&message=${encodeURIComponent(item.messageId)}` : `/chats/${encodeURIComponent(item.chatId)}`;
 
-  if (["NEW_OFFER", "OFFER_ACCEPTED", "OFFER_DECLINED"].includes(item.type) && item.offerId)
-    return `/offers/${item.offerId}`;
+  if (["NEW_OFFER", "OFFER_ACCEPTED", "OFFER_DECLINED", "EXCHANGE_COMPLETED", "EXCHANGE_CANCELLED"].includes(item.type) && item.offerId)
+    return configuredOfferPath(item.offerId, item.type === "EXCHANGE_COMPLETED" ? "COMPLETED" : item.type === "EXCHANGE_CANCELLED" ? "CANCELLED" : item.type === "OFFER_DECLINED" ? "REJECTED" : item.type === "OFFER_ACCEPTED" ? "ACCEPTED" : "SENT");
 
   if (item.type === "NEW_REVIEW")
-    return `/profile?section=reviews${item.reviewId && dataSources.reviews === "mock" ? `#review-${item.reviewId}` : ""}`;
+    return `/profile?section=reviews${item.reviewId ? `#review-${item.reviewId}` : ""}`;
 
   if (item.lotPath) return item.lotPath;
 

@@ -6,6 +6,7 @@ import styles from "./Administration.module.scss";
 import dialogStyles from "./ModerationDialog.module.scss";
 import { moderateLot } from "../api/admin-api";
 import { reasonError } from "../model/contracts";
+import { recordDecision } from "../model/decision-log";
 
 import type { Lot } from "@/src/entities/lot";
 
@@ -30,6 +31,7 @@ export function ModerationDialog({ lot, onClose, onSaved, onDenied }: Props) {
     setBusy(true);
     try {
       await moderateLot(lot.id, action, reason);
+      recordDecision({ action: action === "approve" ? "Одобрение лота" : "Отклонение лота", target: lot.title, href: `/lots/${lot.id}`, reason: action === "reject" ? reason.trim() : undefined });
       notify({ kind: "success", title: action === "approve" ? "Лот опубликован" : "Лот отклонён" });
       onSaved();
     } catch (error) {

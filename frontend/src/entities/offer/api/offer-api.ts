@@ -53,6 +53,9 @@ function parseOffer(value: unknown): ServerOffer {
     hasMessage: message !== null,
     createdAt: typeof value.created_at === "string" && Number.isFinite(Date.parse(value.created_at))
       ? value.created_at : undefined,
+    completedAt: typeof value.completedAt === "string" && Number.isFinite(Date.parse(value.completedAt)) ? value.completedAt : undefined,
+    respondedAt: typeof value.respondedAt === "string" && Number.isFinite(Date.parse(value.respondedAt)) ? value.respondedAt : undefined,
+    closedAt: typeof value.closedAt === "string" && Number.isFinite(Date.parse(value.closedAt)) ? value.closedAt : undefined,
     server: {
       initiator, recipient, target, offered, message,
       initiatorCompleted: value.initiatorCompleted === true,
@@ -150,7 +153,7 @@ export async function changeOffer(id: number, action: OfferAction): Promise<Serv
   return offer;
 }
 
-export async function submitOfferReview(offerId: number, rating: number, text: string): Promise<void> {
+export async function submitOfferReview(offerId: number, rating: number, text: string) {
   const payload = await apiRequest("/reviews", {
     method: "POST",
     authenticated: true,
@@ -161,4 +164,6 @@ export async function submitOfferReview(offerId: number, rating: number, text: s
   const data = isRecord(payload) ? payload.data : null;
   if (!isRecord(data) || !positiveId(data.id) || data.offerId !== offerId)
     throw new ApiError("Сервер не подтвердил публикацию отзыва.", 502);
+
+  return data;
 }

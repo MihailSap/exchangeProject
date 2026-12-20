@@ -114,6 +114,10 @@
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 }
 
+.composition + .review {
+  margin-block-start: 24px;
+}
+
 .outcome {
   grid-template-columns: minmax(0, 1.27fr) minmax(0, 1fr);
 }
@@ -172,16 +176,6 @@
 .lotItem {
   position: relative;
   min-width: 0;
-}
-
-.lotName {
-  margin: 0;
-  padding: 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  color: var(--color-text);
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
 .lotItem:has(.remove) {
@@ -469,64 +463,6 @@
   justify-self: start;
 }
 
-.rating {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.rating legend {
-  margin-bottom: 7px;
-  padding: 0;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.stars {
-  display: flex;
-  width: fit-content;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.star {
-  position: relative;
-  color: var(--color-brand);
-  cursor: pointer;
-}
-
-.star input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
-
-.star span {
-  display: grid;
-  min-width: 36px;
-  min-height: 40px;
-  place-items: center;
-}
-
-.star input:focus-visible + span {
-  border-radius: 6px;
-  outline: 2px solid var(--color-brand);
-  outline-offset: -2px;
-}
-
-.star svg {
-  width: 28px;
-  height: 28px;
-  fill: currentColor;
-  transition: transform 180ms ease;
-}
-
-.star:active svg {
-  transform: scale(0.9);
-}
-
 .published {
   display: flex;
   align-items: center;
@@ -623,8 +559,7 @@
 @media (prefers-reduced-motion: reduce) {
   .primary:not(:disabled):active,
   .secondary:not(:disabled):active,
-  .danger:not(:disabled):active,
-  .star:active svg {
+  .danger:not(:disabled):active {
     transform: none;
   }
 }

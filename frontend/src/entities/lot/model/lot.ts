@@ -29,6 +29,7 @@ export type Lot = {
     target_lot: string | null;
   }[];
   status: LotStatus;
+  reject_reason?: string | null;
   published_at: string | null;
   expires_at: string | null;
 };

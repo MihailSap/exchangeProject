@@ -7,9 +7,7 @@ import { CatalogLotCard } from "@/src/entities/lot/ui";
 import { Icon } from "@/src/shared/ui/icon";
 
 export function ExchangeLot({ lot, eager, href }: { lot: ExchangeLotItem; eager?: boolean; href?: string }) {
-  if ("cost" in lot) return <CatalogLotCard item={lot} exchange eager={eager} href={href} />;
-
-  return <p className={styles.lotName}>{lot.title}</p>;
+  return <CatalogLotCard item={lot} exchange eager={eager} href={href} />;
 }
 
 export function ExchangeLots({ lots, onRemove, lotHref }: { lots: ExchangeLotItem[]; onRemove?: (id: string) => void; lotHref?: (id: string) => string }) {

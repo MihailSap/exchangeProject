@@ -1,0 +1,236 @@
+.compact,
+.link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 180ms ease, color 180ms ease, transform 180ms ease;
+}
+
+.compact {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 4px;
+}
+
+.link svg {
+  flex-shrink: 0;
+}
+
+.link {
+  min-height: 32px;
+  padding: 4px 0;
+  text-decoration: none;
+}
+
+.link:hover:not(:disabled) {
+  color: var(--color-error);
+}
+
+.compact svg {
+  transition: color 180ms ease, transform 180ms ease;
+}
+
+.compact:hover:not(:disabled) svg {
+  color: var(--color-error);
+}
+
+.compact:active:not(:disabled) svg {
+  color: var(--color-error);
+  transform: scale(0.9);
+}
+
+.link:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.form {
+  display: grid;
+  gap: 20px;
+}
+
+.target {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-input);
+}
+
+.target > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.target span,
+.target small,
+.attachments small,
+.fileHeading span {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.target strong {
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.targetImage {
+  width: 62px;
+  height: 62px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.attachments {
+  display: grid;
+  gap: 10px;
+}
+
+.fileHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(75px, 1fr));
+  gap: 8px;
+}
+
+.photo {
+  position: relative;
+  min-width: 0;
+  aspect-ratio: 1;
+}
+
+.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 9px;
+}
+
+.photo button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+
+.photo button:hover {
+  background: var(--color-error-bg);
+}
+
+.photo button:active {
+  transform: scale(0.95);
+}
+
+.upload,
+.primary,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 11px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+
+.upload {
+  position: relative;
+  justify-self: start;
+  border-style: dashed;
+  overflow: hidden;
+}
+
+.upload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.upload:focus-within {
+  outline: 2px solid var(--color-brand);
+}
+
+.primary {
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: var(--color-on-brand);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--color-brand-hover);
+}
+
+.secondary:hover:not(:disabled),
+.upload:hover {
+  background: var(--color-hover);
+}
+
+.primary:active:not(:disabled),
+.secondary:active:not(:disabled),
+.upload:active {
+  transform: scale(0.98);
+}
+
+.form button:disabled,
+.compact:disabled,
+.link:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 600px) {
+  .actions button {
+    flex: 1;
+  }
+}

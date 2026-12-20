@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { LotExchangeDetails } from "./LotExchangeDetails";
@@ -16,6 +17,7 @@ import type { ReactNode } from "react";
 import { getLotPath, republishLot } from "@/src/entities/lot";
 import { DeleteLotDialog } from "@/src/features/lot-management";
 import { useNotifications } from "@/src/features/notifications";
+import { ReportButton } from "@/src/features/report";
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
 import { Icon } from "@/src/shared/ui/icon";
 import { Loading } from "@/src/shared/ui/loading";
@@ -43,6 +45,7 @@ export function LotPage({ id, localLot, fixture = false, notFoundContent, ownerP
   discussionPath?: string;
 }) {
   const { lot, setLot, loaded, error, missing, retry, user, router } = useLot(id, false, localLot, fixture, Boolean(notFoundContent));
+  const pathname = usePathname();
   const { notify } = useToast();
   const { receive } = useNotifications();
   const [deleting, setDeleting] = useState(false);
@@ -124,6 +127,12 @@ export function LotPage({ id, localLot, fixture = false, notFoundContent, ownerP
                 </time>
               )}
             </div>
+            {own && lot.status === "REJECTED" && lot.reject_reason && (
+              <div className={styles.rejection} role="status">
+                <strong>Причина отклонения</strong>
+                <p>{lot.reject_reason}</p>
+              </div>
+            )}
             <div className={styles.layout}>
               <div className={styles.details}>
                 <LotGallery key={lot.id} lot={lot} />
@@ -234,10 +243,18 @@ export function LotPage({ id, localLot, fixture = false, notFoundContent, ownerP
                     </>
                   )}
                 </div>
-                <p className={styles.note}>
-                  <Icon name="check" />
-                  Обсудите условия до обмена
-                </p>
+                <div className={styles.summaryFooter}>
+                  <p className={styles.note}>
+                    <Icon name="check" />
+                    Обсудите условия для обмена
+                  </p>
+                  {!own && <ReportButton target={{
+                    type: "LOT", id: localLot || lot.source === "fixture" ? pathname.split("/").at(-1) ?? String(lot.id) : String(lot.id), label: lot.title, href: pathname,
+                    subject: { id: ownerPath?.split("/").at(-1) ?? (localLot || lot.source === "fixture" ? `catalog-owner-${pathname.split("/").at(-1)}` : String(lot.owner.id)), name: lot.owner.name },
+                    photos: lot.photos.slice(0, 1).map((photo) => ({ id: String(photo.id), name: lot.title, source: photo.name })),
+                  }}
+                  />}
+                </div>
               </aside>
             </div>
           </>

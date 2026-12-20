@@ -107,7 +107,7 @@ public class CategoryController {
 
     @Operation(description = "Удаление категории")
     @PreAuthorize("hasAuthority('ADMIN')")
-    @DeleteMapping("/{id}/soft")
+    @DeleteMapping("/{id}")
     public void delete(@PathVariable("id") Long id) throws CategoryNotFound {
         Category category = categoryService.findById(id);
         categoryService.delete(category);

@@ -51,12 +51,28 @@ public class ComplaintServiceImpl implements ComplaintService {
     @Override
     public Page<Complaint> getAll(ComplaintStatus status, int page, int perPage) {
         Pageable pageable = PageRequest.of(
-                page - 1, perPage, Sort.by(Sort.Direction.DESC, "createdAt"));
+                page - 1,
+                perPage,
+                Sort.by(
+                        Sort.Order.desc("createdAt"),
+                        Sort.Order.desc("id")
+                )
+        );
         if (status == null) {
             return complaintRepository.findAll(pageable);
         }
 
         return complaintRepository.findAllByStatus(status, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public List<ComplaintAttachment> getAttachmentsByComplaintIds(List<Long> complaintIds) {
+        if (complaintIds == null || complaintIds.isEmpty()) {
+            return List.of();
+        }
+
+        return complaintAttachmentRepository.findAllByComplaint_IdIn(complaintIds);
     }
 
     @Transactional

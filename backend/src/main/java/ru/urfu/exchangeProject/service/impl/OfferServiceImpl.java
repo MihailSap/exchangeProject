@@ -44,6 +44,18 @@ public class OfferServiceImpl implements OfferService {
 
     @Transactional(readOnly = true)
     @Override
+    public boolean isExchangeParticipant(long lotId, long userId) {
+        long count = offerRepository.countExchangeOffersByLotAndParticipant(
+                lotId,
+                userId,
+                List.of(OfferStatus.ACCEPTED, OfferStatus.HALF_COMPLETED)
+        );
+
+        return count > 0;
+    }
+
+    @Transactional(readOnly = true)
+    @Override
     public Page<Offer> getUserOffers(
             long userId,
             Set<OfferDirection> directions,

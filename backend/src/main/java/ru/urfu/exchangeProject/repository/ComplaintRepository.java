@@ -3,6 +3,7 @@ package ru.urfu.exchangeProject.repository;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import ru.urfu.exchangeProject.model.complaint.Complaint;
@@ -69,5 +70,38 @@ public interface ComplaintRepository extends JpaRepository<Complaint, Long> {
 
     long countByAuthorAndCreatedAtGreaterThanEqual(User author, Instant createdAt);
 
+    @EntityGraph(attributePaths = {
+            "author",
+            "moderator",
+            "targetLot",
+            "targetLot.user",
+            "targetUser",
+            "targetMessage",
+            "targetMessage.sender",
+            "targetMessage.chat",
+            "targetMessage.chat.initiator",
+            "targetMessage.chat.recipient",
+            "targetMessage.chat.lot",
+            "targetMessage.chat.lot.user"
+    })
     Page<Complaint> findAllByStatus(ComplaintStatus status, Pageable pageable);
+
+    @Override
+    @EntityGraph(attributePaths = {
+            "author",
+            "moderator",
+            "targetLot",
+            "targetLot.user",
+            "targetUser",
+            "targetMessage",
+            "targetMessage.sender",
+            "targetMessage.chat",
+            "targetMessage.chat.initiator",
+            "targetMessage.chat.recipient",
+            "targetMessage.chat.lot",
+            "targetMessage.chat.lot.user"
+    })
+    Page<Complaint> findAll(Pageable pageable);
+
+
 }

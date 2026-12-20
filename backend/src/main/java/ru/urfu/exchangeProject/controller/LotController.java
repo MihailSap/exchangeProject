@@ -25,6 +25,7 @@ import ru.urfu.exchangeProject.mapper.LotMapper;
 import ru.urfu.exchangeProject.model.chat.Chat;
 import ru.urfu.exchangeProject.model.lot.*;
 import ru.urfu.exchangeProject.model.lot.want.Want;
+import ru.urfu.exchangeProject.model.user.Role;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.service.*;
@@ -70,29 +71,15 @@ public class LotController {
     @Operation(description = "Получение лота по id")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/{id}")
-    public BaseResponse<LotResponse> getById(@PathVariable("id") long id) throws LotNotFoundException, UserNotFoundException {
+    public BaseResponse<LotResponse> getById(@PathVariable("id") long id)
+            throws LotNotFoundException, UserNotFoundException {
         Lot lot = lotService.getById(id);
-        LotStatus lotStatus = lot.getStatus();
-        if(lotStatus == LotStatus.DRAFT || lotStatus == LotStatus.DELETED
-                || lotStatus == LotStatus.MODERATION || lotStatus == LotStatus.REJECTED){
-            User user = authService.getAuthenticatedUser();
-            validateOwner(user, lot.getUser());
-        }
+        validateLotAccess(lot);
 
-        User lotOwner = lot.getUser();
-        if(lotOwner.getStatus() == UserStatus.FROZEN){
-            User user = authService.getAuthenticatedUser();
-            validateOwner(user, lotOwner);
-        }
-
-        if(lotStatus == LotStatus.IN_EXCHANGE){
-            User authenticatedUser = authService.getAuthenticatedUser();
-
-            //TODO: Доделать
-        }
-
-        ReviewStatistics ownerReviewStatistics = reviewService.getReviewStatistics(lotOwner.getId());
-        LotResponse lotResponse = lotMapper.mapToLotResponse(lot, ownerReviewStatistics);
+        ReviewStatistics ownerReviewStatistics =
+                reviewService.getReviewStatistics(lot.getUser().getId());
+        LotResponse lotResponse =
+                lotMapper.mapToLotResponse(lot, ownerReviewStatistics);
         return new BaseResponse<>(lotResponse);
     }
 
@@ -100,6 +87,8 @@ public class LotController {
     @GetMapping("/{id}/similar")
     public BaseResponse<List<LotResponse>> getSimilar(@PathVariable("id") Long id) throws LotNotFoundException {
         Lot lot = lotService.getById(id);
+        validateLotAccess(lot);
+
         List<Lot> similar = lotService.getSimilar(lot);
 
         List<LotResponse> lotResponses = new ArrayList<>();
@@ -357,6 +346,40 @@ public class LotController {
                 || lot.getStatus() == LotStatus.DELETED
         ){
             throw new LotConflictException();
+        }
+    }
+
+    private void validateLotAccess(Lot lot){
+        LotStatus lotStatus = lot.getStatus();
+        User lotOwner = lot.getUser();
+
+        boolean requiresOwnerAccess =
+                lotStatus == LotStatus.DRAFT
+                        || lotStatus == LotStatus.DELETED
+                        || lotStatus == LotStatus.MODERATION
+                        || lotStatus == LotStatus.REJECTED
+                        || lotOwner.getStatus() == UserStatus.FROZEN;
+
+        if (requiresOwnerAccess) {
+            User user = authService.getAuthenticatedUser();
+            if (!Role.ADMIN.equals(user.getRole())) {
+                validateOwner(user, lotOwner);
+            }
+        }
+
+        if (lotStatus == LotStatus.IN_EXCHANGE) {
+            User authenticatedUser = authService.getAuthenticatedUser();
+
+            boolean isAdmin = Role.ADMIN.equals(authenticatedUser.getRole());
+            boolean isOwner = authenticatedUser.equals(lotOwner);
+            boolean isExchangeParticipant = offerService.isExchangeParticipant(
+                    lot.getId(),
+                    authenticatedUser.getId()
+            );
+
+            if (!isAdmin && !isOwner && !isExchangeParticipant) {
+                throw new LotForbiddenException();
+            }
         }
     }
 }

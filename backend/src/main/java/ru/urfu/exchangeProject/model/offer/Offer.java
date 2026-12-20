@@ -138,6 +138,14 @@ public class Offer extends BaseEntity {
         return recipientCompleted;
     }
 
+    public Chat getChat() {
+        return chat;
+    }
+
+    public void setChat(Chat chat) {
+        this.chat = chat;
+    }
+
     public void setRecipientCompleted(Boolean recipientCompleted) {
         this.recipientCompleted = recipientCompleted;
     }

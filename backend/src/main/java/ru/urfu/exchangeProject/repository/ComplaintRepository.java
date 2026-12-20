@@ -50,6 +50,23 @@ public interface ComplaintRepository extends JpaRepository<Complaint, Long> {
             ComplaintStatus status
     );
 
+    boolean existsByAuthorAndReasonAndCustomReasonAndTargetTypeAndTargetMessage_IdAndStatus(
+            User author,
+            ComplaintReason reason,
+            String customReason,
+            ComplaintTargetType targetType,
+            Long targetId,
+            ComplaintStatus complaintStatus
+    );
+
+    boolean existsByAuthorAndReasonAndTargetTypeAndTargetMessage_IdAndStatus(
+            User author,
+            ComplaintReason reason,
+            ComplaintTargetType targetType,
+            Long targetId,
+            ComplaintStatus complaintStatus
+    );
+
     long countByAuthorAndCreatedAtGreaterThanEqual(User author, Instant createdAt);
 
     Page<Complaint> findAllByStatus(ComplaintStatus status, Pageable pageable);

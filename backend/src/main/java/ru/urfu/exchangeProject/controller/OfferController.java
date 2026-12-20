@@ -19,6 +19,7 @@ import ru.urfu.exchangeProject.exception.customEx.news.*;
 import ru.urfu.exchangeProject.exception.globalEx.ConflictException;
 import ru.urfu.exchangeProject.exception.globalEx.ForbiddenException;
 import ru.urfu.exchangeProject.mapper.OfferMapper;
+import ru.urfu.exchangeProject.model.chat.Chat;
 import ru.urfu.exchangeProject.model.lot.Lot;
 import ru.urfu.exchangeProject.model.lot.LotStatus;
 import ru.urfu.exchangeProject.model.offer.Offer;
@@ -228,7 +229,7 @@ public class OfferController {
     public BaseResponse<OfferResponse> fail(@PathVariable("id") long id)
             throws UserNotFoundException {
         User user = authService.getAuthenticatedUser();
-        validateUser(user);
+        UserValidationUtils.validateEmailConfirmed(user);
 
         Offer offer = offerService.getById(id);
         validateParticipant(offer, user.getId());
@@ -239,11 +240,11 @@ public class OfferController {
         return new BaseResponse<>(offerResponse);
     }
 
-    @Operation(description = "Завершение лота")
+    @Operation(description = "Завершение обмена по лоту")
     @PostMapping("/{id}/complete")
     public BaseResponse<OfferResponse> complete(@PathVariable("id") Long id){
         User user = authService.getAuthenticatedUser();
-        validateUser(user);
+        UserValidationUtils.validateEmailConfirmed(user);
 
         Offer offer = offerService.getById(id);
         validateParticipant(offer, user.getId());
@@ -252,6 +253,8 @@ public class OfferController {
         }
 
         Offer updatedOffer = offerService.complete(offer, user);
+        chatService.archive(updatedOffer.getChat());
+
         OfferResponse offerResponse = offerMapper.mapToOfferResponse(updatedOffer);
         return new BaseResponse<>(offerResponse);
     }

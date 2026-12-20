@@ -196,8 +196,8 @@ public class OfferServiceImpl implements OfferService {
 
     @Transactional
     @Override
-    public void rejectOffersByLot(List<OfferItem> offerItems){
-        if(!offerItems.isEmpty()) {
+    public void rejectOffersByLotAndDeleteLot(Lot lot, List<OfferItem> offerItems, List<Offer> offersAsTarget){
+        if(offerItems != null && !offerItems.isEmpty()) {
             for(OfferItem offerItem : offerItems){
                 Offer offer = offerItem.getOffer();
                 OfferStatus offerStatus = offer.getStatus();
@@ -206,5 +206,15 @@ public class OfferServiceImpl implements OfferService {
                 }
             }
         }
+        if(offersAsTarget != null && !offersAsTarget.isEmpty()){
+            for(Offer offer : offersAsTarget){
+                OfferStatus offerStatus = offer.getStatus();
+                if(offerStatus == OfferStatus.SENT || offerStatus == OfferStatus.VIEWED){
+                    reject(offer);
+                }
+            }
+        }
+
+        lotService.softDelete(lot);
     }
 }

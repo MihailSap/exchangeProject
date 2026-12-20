@@ -1,0 +1,21 @@
+databaseChangeLog:
+  - changeSet:
+      id: 23
+      author: SapeginMihail
+      changes:
+        - modifyDataType:
+            tableName: complaints
+            columnName: custom_reason
+            newDataType: TEXT
+        - modifyDataType:
+            tableName: messages
+            columnName: text
+            newDataType: TEXT
+        - modifyDataType:
+            tableName: users
+            columnName: name
+            newDataType: VARCHAR(255)
+        - modifyDataType:
+            tableName: users
+            columnName: email
+            newDataType: VARCHAR(255)

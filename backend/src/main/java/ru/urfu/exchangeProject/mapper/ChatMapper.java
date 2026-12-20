@@ -28,9 +28,7 @@ public class ChatMapper {
                 userShortResponse,
                 lastMessage,
                 unreadCount,
-                //TODO: Уточнить
-                // Как правильно заполнять это поле?
-                null
+                chat.getArchivedAt() == null ? "ACTIVE" : "ARCHIVED"
         );
     }
 

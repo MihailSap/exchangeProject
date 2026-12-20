@@ -14,14 +14,12 @@ import ru.urfu.exchangeProject.exception.customEx.UserNotFoundException;
 import ru.urfu.exchangeProject.exception.customEx.news.BadRequestException;
 import ru.urfu.exchangeProject.exception.customEx.news.LotNotFoundException;
 import ru.urfu.exchangeProject.exception.customEx.news.RateLimitExceededException;
+import ru.urfu.exchangeProject.model.chat.Message;
 import ru.urfu.exchangeProject.model.complaint.Complaint;
 import ru.urfu.exchangeProject.model.complaint.ComplaintTargetType;
 import ru.urfu.exchangeProject.model.lot.Lot;
 import ru.urfu.exchangeProject.model.user.User;
-import ru.urfu.exchangeProject.service.AuthService;
-import ru.urfu.exchangeProject.service.ComplaintService;
-import ru.urfu.exchangeProject.service.LotService;
-import ru.urfu.exchangeProject.service.UserService;
+import ru.urfu.exchangeProject.service.*;
 import ru.urfu.exchangeProject.utils.UserValidationUtils;
 
 @Tag(name = "Жалобы")
@@ -33,6 +31,7 @@ public class ComplaintsController {
     private final AuthService authService;
     private final UserService userService;
     private final LotService lotService;
+    private final ChatService chatService;
     private final ComplaintService complaintService;
 
     @Autowired
@@ -40,11 +39,13 @@ public class ComplaintsController {
             AuthService authService,
             UserService userService,
             LotService lotService,
+            ChatService chatService,
             ComplaintService complaintService
     ) {
         this.authService = authService;
         this.userService = userService;
         this.lotService = lotService;
+        this.chatService = chatService;
         this.complaintService = complaintService;
     }
 
@@ -71,7 +72,7 @@ public class ComplaintsController {
         } else if (requestTargetType == ComplaintTargetType.MESSAGE){
             targetId = request.targetMessageId();
         } else {
-            targetId = null;
+            throw new BadRequestException();
         }
         boolean isDuplicatesExists = complaintService.exists(
                 authenticatedUser,
@@ -91,15 +92,13 @@ public class ComplaintsController {
         Complaint complaint;
         if(requestTargetType == ComplaintTargetType.USER){
             User targetUser = userService.getById(request.targetUserId());
-            complaint = complaintService.create(request, authenticatedUser, null, targetUser);
+            complaint = complaintService.create(request, authenticatedUser, null, targetUser, null);
         } else if (requestTargetType == ComplaintTargetType.LOT){
             Lot targetLot = lotService.getById(request.targetLotId());
-            complaint = complaintService.create(request, authenticatedUser, targetLot, null);
-        } else if (requestTargetType == ComplaintTargetType.MESSAGE){
-            //TODO: Добавить после реализации чатов
-            throw new BadRequestException();
+            complaint = complaintService.create(request, authenticatedUser, targetLot, null, null);
         } else {
-            throw new BadRequestException();
+            Message message = chatService.getMessageById(request.targetMessageId());
+            complaint = complaintService.create(request, authenticatedUser, null, null, message);
         }
 
         ComplaintShortResponse complaintShortResponse = new ComplaintShortResponse(complaint.getId(), complaint.getStatus());

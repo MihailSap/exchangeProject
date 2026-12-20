@@ -1,0 +1,18 @@
+databaseChangeLog:
+  - changeSet:
+      id: 023
+      author: SapeginMihail
+      changes:
+        - addColumn:
+            tableName: complaints
+            columns:
+              - column:
+                  name: target_message_id
+                  type: BIGINT
+
+        - addForeignKeyConstraint:
+            baseTableName: complaints
+            baseColumnNames: target_message_id
+            constraintName: fk_complaints_target_message
+            referencedTableName: messages
+            referencedColumnNames: id

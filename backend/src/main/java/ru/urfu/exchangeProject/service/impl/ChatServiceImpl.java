@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
 import ru.urfu.exchangeProject.exception.customEx.NotFoundException;
 import ru.urfu.exchangeProject.model.chat.Chat;
+import ru.urfu.exchangeProject.model.chat.ChatStatus;
 import ru.urfu.exchangeProject.model.chat.Message;
 import ru.urfu.exchangeProject.model.lot.Lot;
 import ru.urfu.exchangeProject.model.offer.Offer;
@@ -99,14 +100,16 @@ public class ChatServiceImpl implements ChatService {
         chat.setCreatedAt(instant);
         chatRepository.save(chat);
 
-        Message message = new Message();
-        message.setChat(chat);
-        message.setSender(initiator);
-        message.setText(messageText);
-        message.setCreatedAt(instant);
-        messageRepository.save(message);
+        if(messageText != null && !messageText.isBlank()){
+            Message message = new Message();
+            message.setChat(chat);
+            message.setSender(initiator);
+            message.setText(messageText);
+            message.setCreatedAt(instant);
+            messageRepository.save(message);
 
-        chat.setMessages(List.of(message));
+            chat.setMessages(List.of(message));
+        }
 
         return chat;
     }
@@ -127,5 +130,12 @@ public class ChatServiceImpl implements ChatService {
     public void readMessage(Message message){
         message.setReadAt(Instant.now());
         messageRepository.save(message);
+    }
+
+    @Transactional
+    @Override
+    public void archive(Chat chat){
+        chat.setArchivedAt(Instant.now());
+        chatRepository.save(chat);
     }
 }

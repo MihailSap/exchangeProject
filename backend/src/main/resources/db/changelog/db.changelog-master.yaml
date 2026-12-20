@@ -43,3 +43,7 @@ databaseChangeLog:
       file: db/changelog/changeset/021-add-chats.yml
   - include:
       file: db/changelog/changeset/022-add-messages.yml
+  - include:
+      file: db/changelog/changeset/023-add-target-message-to-complaints.yml
+  - include:
+      file: db/changelog/changeset/024-modify-data-types.yml

@@ -3,10 +3,7 @@ package ru.urfu.exchangeProject.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -16,7 +13,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import ru.urfu.exchangeProject.PathsConstants;
 import ru.urfu.exchangeProject.dto.BaseResponse;
-import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
 import ru.urfu.exchangeProject.dto.lot.LotCreateRequest;
 import ru.urfu.exchangeProject.dto.lot.LotListResponse;
 import ru.urfu.exchangeProject.dto.lot.LotResponse;
@@ -25,8 +21,8 @@ import ru.urfu.exchangeProject.dto.lot.want.WantCreateRequest;
 import ru.urfu.exchangeProject.dto.review.ReviewStatistics;
 import ru.urfu.exchangeProject.exception.customEx.UserNotFoundException;
 import ru.urfu.exchangeProject.exception.customEx.news.*;
-import ru.urfu.exchangeProject.exception.globalEx.UnauthorizedException;
 import ru.urfu.exchangeProject.mapper.LotMapper;
+import ru.urfu.exchangeProject.model.chat.Chat;
 import ru.urfu.exchangeProject.model.lot.*;
 import ru.urfu.exchangeProject.model.lot.want.Want;
 import ru.urfu.exchangeProject.model.user.User;
@@ -49,6 +45,7 @@ public class LotController {
     private final LotMapper lotMapper;
     private final ReviewService reviewService;
     private final OfferService offerService;
+    private final ChatService chatService;
 
     @Autowired
     public LotController(
@@ -58,7 +55,7 @@ public class LotController {
             LotPhotoService lotPhotoService,
             LotMapper lotMapper,
             ReviewService reviewService,
-            OfferService offerService
+            OfferService offerService, ChatService chatService
     ) {
         this.authService = authService;
         this.lotService = lotService;
@@ -67,6 +64,7 @@ public class LotController {
         this.lotMapper = lotMapper;
         this.reviewService = reviewService;
         this.offerService = offerService;
+        this.chatService = chatService;
     }
 
     @Operation(description = "Получение лота по id")
@@ -75,7 +73,7 @@ public class LotController {
     public BaseResponse<LotResponse> getById(@PathVariable("id") long id) throws LotNotFoundException, UserNotFoundException {
         Lot lot = lotService.getById(id);
         LotStatus lotStatus = lot.getStatus();
-        if(lotStatus == LotStatus.ARCHIVED || lotStatus == LotStatus.DRAFT || lotStatus == LotStatus.DELETED
+        if(lotStatus == LotStatus.DRAFT || lotStatus == LotStatus.DELETED
                 || lotStatus == LotStatus.MODERATION || lotStatus == LotStatus.REJECTED){
             User user = authService.getAuthenticatedUser();
             validateOwner(user, lot.getUser());
@@ -266,8 +264,16 @@ public class LotController {
         if(lot.getStatus() == LotStatus.DELETED || lot.getStatus() == LotStatus.COMPLETED){
             throw new LotConflictException();
         }
-        offerService.rejectOffersByLot(lot.getOffers());
-        lotService.softDelete(lot);
+        offerService.rejectOffersByLotAndDeleteLot(lot, lot.getOffers(), lot.getOffersAsTarget());
+
+        List<Chat> chats = lot.getChats();
+        if(chats != null && !chats.isEmpty()){
+            for(Chat chat : chats){
+                if(chat.getArchivedAt() == null){
+                    chatService.archive(chat);
+                }
+            }
+        }
     }
 
     @Operation(description = "Перепубликация архивного лота")

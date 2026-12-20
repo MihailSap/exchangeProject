@@ -41,5 +41,5 @@ public interface OfferService {
 
     Offer complete(Offer offer, User authenticatedUser);
 
-    void rejectOffersByLot(List<OfferItem> offerItems);
+    void rejectOffersByLotAndDeleteLot(Lot lot, List<OfferItem> offerItems, List<Offer> offersAsTarget);
 }

@@ -2,6 +2,7 @@ package ru.urfu.exchangeProject.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import ru.urfu.exchangeProject.PathsConstants;
@@ -12,11 +13,13 @@ import ru.urfu.exchangeProject.dto.lot.LotResponse;
 import ru.urfu.exchangeProject.dto.review.ReviewStatistics;
 import ru.urfu.exchangeProject.dto.user.UserShortResponse;
 import ru.urfu.exchangeProject.exception.customEx.news.BadRequestException;
+import ru.urfu.exchangeProject.exception.globalEx.ConflictException;
 import ru.urfu.exchangeProject.exception.globalEx.ForbiddenException;
 import ru.urfu.exchangeProject.mapper.ChatMapper;
 import ru.urfu.exchangeProject.mapper.LotMapper;
 import ru.urfu.exchangeProject.mapper.UserMapper;
 import ru.urfu.exchangeProject.model.chat.Chat;
+import ru.urfu.exchangeProject.model.chat.ChatStatus;
 import ru.urfu.exchangeProject.model.chat.Message;
 import ru.urfu.exchangeProject.model.lot.Lot;
 import ru.urfu.exchangeProject.model.user.Role;
@@ -79,21 +82,36 @@ public class ChatController {
         Chat chat = chatService.getById(id);
         validateChatMember(chat, authenticatedUser);
 
-        ChatResponse chatResponse = mapToChatResponse(chat, authenticatedUser);
+        User chatMember;
+        if(authenticatedUser.equals(chat.getRecipient())){
+            chatMember = chat.getInitiator();
+        } else {
+            chatMember = chat.getRecipient();
+        }
+
+        ChatResponse chatResponse = mapToChatResponse(chat, chatMember);
         return new BaseResponse<>(chatResponse);
     }
 
     @Operation(description = "Отправка сообщения")
     @PostMapping("/{id}/messages")
-    public void sendMessage(@PathVariable("id") Long id, @RequestBody MessageRequest messageRequest){
+    public void sendMessage(
+            @PathVariable("id") Long id, @RequestBody @Valid MessageRequest messageRequest){
         User authenticatedUser = authService.getAuthenticatedUser();
         UserValidationUtils.validateEmailConfirmed(authenticatedUser);
         UserValidationUtils.validateUserStatus(authenticatedUser);
 
         Chat chat = chatService.getById(id);
+        if(chat.getArchivedAt() != null){
+            throw new ConflictException(ErrorCode.CHAT_CONFLICT);
+        }
         validateChatMember(chat, authenticatedUser);
 
-        chatService.createMessage(chat, authenticatedUser, messageRequest.text());
+        String messageText = messageRequest.text();
+        if(messageText.isBlank()){
+            throw new BadRequestException();
+        }
+        chatService.createMessage(chat, authenticatedUser, messageText);
     }
 
     @Operation(description = "Получение сообщений из чата")
@@ -112,16 +130,14 @@ public class ChatController {
     public void readMessages(@PathVariable("id") Long id, @RequestBody MessagesReadRequest messagesReadRequest){
         User authenticatedUser = authService.getAuthenticatedUser();
         UserValidationUtils.validateEmailConfirmed(authenticatedUser);
-        //TODO: Уточнить
-        // Замороженный пользователь может читать сообщения?
-        UserValidationUtils.validateUserStatus(authenticatedUser);
 
         if(messagesReadRequest.ids() == null || messagesReadRequest.ids().isEmpty()){
             throw new BadRequestException();
         }
         for(Long messageId : messagesReadRequest.ids()){
             Message message = chatService.getMessageById(messageId);
-            if(message.getReadAt() != null || authenticatedUser.equals(message.getSender())){
+            validateChatMember(message.getChat(), authenticatedUser);
+            if(authenticatedUser.equals(message.getSender())){
                 throw new BadRequestException();
             }
             chatService.readMessage(message);

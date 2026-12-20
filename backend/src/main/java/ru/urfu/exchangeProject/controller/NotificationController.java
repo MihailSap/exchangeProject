@@ -77,20 +77,19 @@ public class NotificationController {
         if(Boolean.TRUE.equals(request.all())){
             notifications = notificationService.getUnreadByUser(user);
             if(notifications.isEmpty()){
-                throw new BadRequestException();
+                return;
             }
         } else {
             List<Long> notificationIds = request.notificationIds();
             if(notificationIds == null || notificationIds.isEmpty()){
-                throw new BadRequestException();
+                return;
             }
             for(Long notificationId : notificationIds){
                 Notification notification = notificationService.getById(notificationId);
                 if(!user.equals(notification.getUser())){
                     throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
                 }
-                if(notification.isRead()
-                        || (notification.getExpiresAt() != null && notification.getExpiresAt().isBefore(Instant.now()))){
+                if(notification.getExpiresAt() != null && notification.getExpiresAt().isBefore(Instant.now())){
                     throw new BadRequestException();
                 }
                 notifications.add(notification);

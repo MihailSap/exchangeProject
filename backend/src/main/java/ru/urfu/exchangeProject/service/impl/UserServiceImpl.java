@@ -3,6 +3,8 @@ package ru.urfu.exchangeProject.service.impl;
 import java.security.SecureRandom;
 import java.util.*;
 import java.time.LocalDateTime;
+
+import jakarta.validation.ValidationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -26,6 +28,7 @@ import ru.urfu.exchangeProject.service.UserService;
 
 import java.time.Instant;
 import jakarta.persistence.criteria.Predicate;
+import ru.urfu.exchangeProject.utils.StringUtils;
 
 @Service
 public class UserServiceImpl implements UserService {
@@ -89,7 +92,11 @@ public class UserServiceImpl implements UserService {
     public User create(RegisterRequest registerRequest) {
         User user = new User();
         user.setEmail(registerRequest.email());
-        user.setName(registerRequest.name());
+        String normalizedName = StringUtils.normalizeString(registerRequest.name());
+        if(normalizedName.isBlank() || normalizedName.length() > 255){
+            throw new BadRequestException();
+        }
+        user.setName(normalizedName);
         user.setPassword(passwordEncoder.encode(registerRequest.password()));
         user.setEmailConfirmed(false);
         user.setRole(Role.USER);
@@ -105,7 +112,11 @@ public class UserServiceImpl implements UserService {
     public User update(UserUpdateRequest userUpdateRequest, User user) {
         String newName = userUpdateRequest.name();
         if(newName != null && !newName.isBlank()){
-            user.setName(newName);
+            String normalizedName = StringUtils.normalizeString(newName);
+            if(normalizedName.isBlank() || normalizedName.length() > 255){
+                throw new BadRequestException();
+            }
+            user.setName(normalizedName);
         }
 
         String newEmail = userUpdateRequest.email();

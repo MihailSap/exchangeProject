@@ -12,6 +12,7 @@ import ru.urfu.exchangeProject.dto.complaint.ComplaintProcessRequest;
 import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
 import ru.urfu.exchangeProject.exception.customEx.NotFoundException;
 import ru.urfu.exchangeProject.exception.customEx.news.BadRequestException;
+import ru.urfu.exchangeProject.model.chat.Message;
 import ru.urfu.exchangeProject.model.complaint.*;
 import ru.urfu.exchangeProject.model.lot.Lot;
 import ru.urfu.exchangeProject.model.user.User;
@@ -60,7 +61,7 @@ public class ComplaintServiceImpl implements ComplaintService {
 
     @Transactional
     @Override
-    public Complaint create(ComplaintCreateRequest request, User author, Lot lot, User targetUser){
+    public Complaint create(ComplaintCreateRequest request, User author, Lot lot, User targetUser, Message targetMessage){
         Complaint complaint = new Complaint();
         complaint.setAuthor(author);
         ComplaintTargetType complaintTargetType = request.targetType();
@@ -72,7 +73,7 @@ public class ComplaintServiceImpl implements ComplaintService {
             complaint.setTargetUser(targetUser);
         }
         if(complaintTargetType == ComplaintTargetType.MESSAGE){
-            //TODO: Добавить после реализации чатов
+            complaint.setTargetMessage(targetMessage);
         }
         ComplaintReason complaintReason = request.reason();
         complaint.setReason(complaintReason);
@@ -159,8 +160,21 @@ public class ComplaintServiceImpl implements ComplaintService {
                     targetId,
                     ComplaintStatus.PENDING
             );
-            case MESSAGE -> throw new UnsupportedOperationException(
-                    "Проверка жалоб на сообщения пока не реализована"
+            case MESSAGE -> isOther
+                    ? complaintRepository.existsByAuthorAndReasonAndCustomReasonAndTargetTypeAndTargetMessage_IdAndStatus(
+                    author,
+                    reason,
+                    customReason,
+                    targetType,
+                    targetId,
+                    ComplaintStatus.PENDING
+            )
+                    : complaintRepository.existsByAuthorAndReasonAndTargetTypeAndTargetMessage_IdAndStatus(
+                    author,
+                    reason,
+                    targetType,
+                    targetId,
+                    ComplaintStatus.PENDING
             );
         };
     }

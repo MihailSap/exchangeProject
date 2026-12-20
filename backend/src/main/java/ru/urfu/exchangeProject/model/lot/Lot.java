@@ -5,6 +5,7 @@ import ru.urfu.exchangeProject.model.BaseEntity;
 import ru.urfu.exchangeProject.model.category.Category;
 import ru.urfu.exchangeProject.model.chat.Chat;
 import ru.urfu.exchangeProject.model.lot.want.Want;
+import ru.urfu.exchangeProject.model.offer.Offer;
 import ru.urfu.exchangeProject.model.offer.OfferItem;
 import ru.urfu.exchangeProject.model.user.User;
 
@@ -48,6 +49,8 @@ public class Lot extends BaseEntity {
     private List<OfferItem> offers = new ArrayList<>();
     @OneToMany(mappedBy = "lot", fetch = FetchType.LAZY)
     private List<Chat> chats = new ArrayList<>();
+    @OneToMany(mappedBy = "targetLot", fetch = FetchType.LAZY)
+    private List<Offer> offersAsTarget = new ArrayList<>();
 
     public String getTitle() {
         return title;
@@ -215,5 +218,13 @@ public class Lot extends BaseEntity {
 
     public void setChats(List<Chat> chats) {
         this.chats = chats;
+    }
+
+    public List<Offer> getOffersAsTarget() {
+        return offersAsTarget;
+    }
+
+    public void setOffersAsTarget(List<Offer> offersAsTarget) {
+        this.offersAsTarget = offersAsTarget;
     }
 }

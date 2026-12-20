@@ -18,4 +18,5 @@ public interface ChatService {
     Chat create(User initiator, User recipient, Lot lot, Offer offer, String messageText);
     void createMessage(Chat chat, User user, String text);
     void readMessage(Message message);
+    void archive(Chat chat);
 }

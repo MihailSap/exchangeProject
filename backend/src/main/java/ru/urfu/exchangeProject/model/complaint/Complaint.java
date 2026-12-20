@@ -2,6 +2,7 @@ package ru.urfu.exchangeProject.model.complaint;
 
 import jakarta.persistence.*;
 import ru.urfu.exchangeProject.model.BaseEntity;
+import ru.urfu.exchangeProject.model.chat.Message;
 import ru.urfu.exchangeProject.model.lot.Lot;
 import ru.urfu.exchangeProject.model.user.User;
 
@@ -24,6 +25,9 @@ public class Complaint extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "target_user_id")
     private User targetUser;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "target_message_id")
+    private Message targetMessage;
     @Enumerated(EnumType.STRING)
     private ComplaintReason reason;
     private String customReason;
@@ -145,5 +149,13 @@ public class Complaint extends BaseEntity {
 
     public void setAttachments(List<ComplaintAttachment> attachments) {
         this.attachments = attachments;
+    }
+
+    public Message getTargetMessage() {
+        return targetMessage;
+    }
+
+    public void setTargetMessage(Message targetMessage) {
+        this.targetMessage = targetMessage;
     }
 }

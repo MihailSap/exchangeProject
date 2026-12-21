@@ -8,6 +8,7 @@ import java.util.List;
 
 public interface NotificationService {
     Notification getById(Long id);
+    Notification create(User user, String title, String text, String link);
     List<Notification> getUnreadByUser(User user);
     void readNotifications(List<Notification> notifications);
     Page<Notification> getNotificationsByUser(

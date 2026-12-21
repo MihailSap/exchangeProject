@@ -15,8 +15,10 @@ public class CategoryMapper {
             Boolean active
     ) {
         return categories.stream()
-                .filter(category -> active == null || category.isActive() == active)
-                .filter(category -> active == null || hasNoMatchingParent(category, active))
+                .filter(category -> active == null
+                        || isEffectivelyActive(category) == active)
+                .filter(category -> active == null
+                        || hasNoMatchingParent(category, active))
                 .map(category -> mapToCategoryResponse(category, active))
                 .toList();
     }
@@ -33,7 +35,8 @@ public class CategoryMapper {
 
     private List<CategoryResponse> mapChildren(Category category, Boolean active) {
         return category.getChildren().stream()
-                .filter(child -> active == null || child.isActive() == active)
+                .filter(child -> active == null
+                        || isEffectivelyActive(child) == active)
                 .map(child -> mapToCategoryResponse(child, active))
                 .toList();
     }
@@ -42,10 +45,25 @@ public class CategoryMapper {
         Category parent = category.getParent();
 
         while (parent != null) {
-            if (parent.isActive() == active) {
+            if (isEffectivelyActive(parent) == active) {
                 return false;
             }
+
             parent = parent.getParent();
+        }
+
+        return true;
+    }
+
+    private boolean isEffectivelyActive(Category category) {
+        Category current = category;
+
+        while (current != null) {
+            if (!Boolean.TRUE.equals(current.getActive())) {
+                return false;
+            }
+
+            current = current.getParent();
         }
 
         return true;

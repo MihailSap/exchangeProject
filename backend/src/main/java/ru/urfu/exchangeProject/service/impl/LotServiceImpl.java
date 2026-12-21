@@ -223,6 +223,9 @@ public class LotServiceImpl implements LotService {
 
         Category category = categoryService.findById(categoryId);
 
+        if (!categoryService.isEffectivelyActive(category)) {
+            return List.of(-1L);
+        }
         Set<Long> categoryIds = new LinkedHashSet<>();
         collectCategoryIds(category, categoryIds);
 
@@ -233,7 +236,9 @@ public class LotServiceImpl implements LotService {
             Category category,
             Set<Long> categoryIds
     ) {
-        if (category == null || !categoryIds.add(category.getId())) {
+        if (category == null
+                || !Boolean.TRUE.equals(category.getActive())
+                || !categoryIds.add(category.getId())) {
             return;
         }
 
@@ -269,6 +274,7 @@ public class LotServiceImpl implements LotService {
         Category category = categoryService.findById(
                 lotCreateRequest.categoryId()
         );
+        validateCategoryIsActive(category);
         lot.setCategory(category);
 
         lotRepository.save(lot);
@@ -306,6 +312,7 @@ public class LotServiceImpl implements LotService {
         Long categoryId = lotUpdateRequest.categoryId();
         if (categoryId != null) {
             Category category = categoryService.findById(categoryId);
+            validateCategoryIsActive(category);
             lot.setCategory(category);
         }
 
@@ -459,6 +466,12 @@ public class LotServiceImpl implements LotService {
             for (WantCreateRequest wantCreateRequest : wantCreateRequests) {
                 wantService.create(wantCreateRequest, lot);
             }
+        }
+    }
+
+    private void validateCategoryIsActive(Category category) {
+        if (!categoryService.isEffectivelyActive(category)) {
+            throw new BadRequestException();
         }
     }
 }

@@ -67,6 +67,11 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/users/me", "/api/v1/users/me/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/{userId:[0-9]+}").permitAll()
                         .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/users/{userId:[0-9]+}/reviews",
+                                "/api/v1/reviews/{reviewId:[0-9]+}"
+                        ).permitAll()
+                        .requestMatchers(
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/token",

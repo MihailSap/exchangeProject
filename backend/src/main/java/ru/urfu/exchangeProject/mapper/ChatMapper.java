@@ -33,6 +33,9 @@ public class ChatMapper {
     }
 
     public MessageShortResponse mapToMessageShortResponse(Message message){
+        if (message == null) {
+            return null;
+        }
         return new MessageShortResponse(
                 message.getText(),
                 message.getCreatedAt()

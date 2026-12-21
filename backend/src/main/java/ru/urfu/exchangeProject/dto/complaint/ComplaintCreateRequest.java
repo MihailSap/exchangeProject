@@ -20,6 +20,7 @@ public record ComplaintCreateRequest(
         Long targetMessageId,
         ComplaintReason reason,
         @JsonProperty("custom_reason")
+        @Size(max = 500)
         String customReason,
         @Size(max = 500)
         String comment,

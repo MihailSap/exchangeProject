@@ -32,6 +32,20 @@ public class NotificationServiceImpl implements NotificationService {
         this.notificationRepository = notificationRepository;
     }
 
+    @Transactional
+    @Override
+    public Notification create(User user, String title, String text, String link) {
+        Notification notification = new Notification();
+        notification.setUser(user);
+        notification.setTitle(title);
+        notification.setText(text);
+        notification.setLink(link);
+        notification.setRead(false);
+        notification.setCreatedAt(Instant.now());
+
+        return notificationRepository.save(notification);
+    }
+
     @Transactional(readOnly = true)
     @Override
     public Notification getById(Long id){

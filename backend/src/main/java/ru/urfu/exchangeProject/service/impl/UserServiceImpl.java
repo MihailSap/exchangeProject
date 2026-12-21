@@ -24,6 +24,7 @@ import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.repository.UserRepository;
 import ru.urfu.exchangeProject.service.FileService;
+import ru.urfu.exchangeProject.service.OfferService;
 import ru.urfu.exchangeProject.service.UserService;
 
 import java.time.Instant;
@@ -36,6 +37,7 @@ public class UserServiceImpl implements UserService {
     private final FileService fileService;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final OfferService offerService;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final int TOKEN_BYTES = 32;
@@ -48,11 +50,13 @@ public class UserServiceImpl implements UserService {
     public UserServiceImpl(
             FileService fileService,
             UserRepository userRepository,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            OfferService offerService
     ) {
         this.fileService = fileService;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.offerService = offerService;
     }
 
     public User getByEmailConfirmationToken(String token) {
@@ -72,12 +76,18 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new UserNotFoundException("Ошибка поиска пользователя"));
     }
 
+    @Transactional
     @Override
     public User freezeUser(User user, String frozenReason) {
         user.setStatus(UserStatus.FROZEN);
         user.setFrozenAt(Instant.now());
         user.setFrozenReason(frozenReason);
-        return userRepository.save(user);
+
+        User frozenUser = userRepository.save(user);
+
+        offerService.rejectPendingOffersForUser(frozenUser);
+
+        return frozenUser;
     }
 
     @Override

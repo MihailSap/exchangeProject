@@ -14,6 +14,7 @@ import ru.urfu.exchangeProject.model.offer.OfferStatus;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.repository.OfferRepository;
 import ru.urfu.exchangeProject.service.LotService;
+import ru.urfu.exchangeProject.service.NotificationService;
 import ru.urfu.exchangeProject.service.OfferService;
 
 import org.springframework.data.domain.Page;
@@ -25,6 +26,7 @@ import ru.urfu.exchangeProject.model.offer.OfferDirection;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 @Service
@@ -32,14 +34,17 @@ public class OfferServiceImpl implements OfferService {
 
     private final OfferRepository offerRepository;
     private final LotService lotService;
+    private final NotificationService notificationService;
 
     @Autowired
     public OfferServiceImpl(
             OfferRepository offerRepository,
-            LotService lotService
+            LotService lotService,
+            NotificationService notificationService
     ) {
         this.offerRepository = offerRepository;
         this.lotService = lotService;
+        this.notificationService = notificationService;
     }
 
     @Transactional(readOnly = true)
@@ -228,5 +233,38 @@ public class OfferServiceImpl implements OfferService {
         }
 
         lotService.softDelete(lot);
+    }
+
+    @Transactional
+    @Override
+    public void rejectPendingOffersForUser(User user) {
+        List<Offer> offers = offerRepository.findPendingOffersByUserId(
+                user.getId(),
+                List.of(OfferStatus.SENT, OfferStatus.VIEWED)
+        );
+
+        Instant now = Instant.now();
+
+        for (Offer offer : offers) {
+            User anotherParticipant;
+            if (Objects.equals(offer.getInitiator().getId(), user.getId())) {
+                anotherParticipant = offer.getRecipient();
+            } else {
+                anotherParticipant = offer.getInitiator();
+            }
+
+            offer.setStatus(OfferStatus.REJECTED);
+            offer.setRespondedAt(now);
+
+            notificationService.create(
+                    anotherParticipant,
+                    "Предложение отклонено",
+                    "Предложение №" + offer.getId()
+                            + " автоматически отклонено, поскольку аккаунт другого участника заморожен.",
+                    null
+            );
+        }
+
+        offerRepository.saveAll(offers);
     }
 }

@@ -44,4 +44,6 @@ public interface OfferService {
     void rejectOffersByLotAndDeleteLot(Lot lot, List<OfferItem> offerItems, List<Offer> offersAsTarget);
 
     boolean isExchangeParticipant(long lotId, long userId);
+
+    void rejectPendingOffersForUser(User user);
 }

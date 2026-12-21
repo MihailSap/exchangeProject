@@ -51,4 +51,15 @@ public interface OfferRepository extends
             @Param("userId") Long userId,
             @Param("statuses") List<OfferStatus> statuses
     );
+
+    @Query("""
+        SELECT o
+        FROM Offer o
+        WHERE (o.initiator.id = :userId OR o.recipient.id = :userId)
+          AND o.status IN :statuses
+        """)
+    List<Offer> findPendingOffersByUserId(
+            @Param("userId") Long userId,
+            @Param("statuses") List<OfferStatus> statuses
+    );
 }

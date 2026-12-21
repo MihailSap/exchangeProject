@@ -137,6 +137,22 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Transactional
     @Override
+    public boolean isEffectivelyActive(Category category) {
+        Category current = category;
+
+        while (current != null) {
+            if (!Boolean.TRUE.equals(current.getActive())) {
+                return false;
+            }
+
+            current = current.getParent();
+        }
+
+        return true;
+    }
+
+    @Transactional
+    @Override
     public void delete(Category categoryToDelete) {
         Long categoryId = categoryToDelete.getId();
         boolean hasLots = categoryRepository.existsLotsByCategoryId(categoryId);

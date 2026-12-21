@@ -298,15 +298,19 @@ public class OfferController {
         }
     }
 
-    private void validateOfferLots(Offer offer){
-        if(offer.getTargetLot().getStatus() != LotStatus.ACTIVE){
+    private void validateOfferLots(Offer offer) {
+        if (!isLotAvailableForAcceptance(offer.getTargetLot().getStatus())) {
             throw new LotConflictException();
         }
 
-        for(OfferItem offerItem : offer.getItems()) {
-            if(offerItem.getLot().getStatus() != LotStatus.ACTIVE){
+        for (OfferItem offerItem : offer.getItems()) {
+            if (!isLotAvailableForAcceptance(offerItem.getLot().getStatus())) {
                 throw new LotConflictException();
             }
         }
+    }
+
+    private boolean isLotAvailableForAcceptance(LotStatus status) {
+        return status == LotStatus.ACTIVE || status == LotStatus.ARCHIVED;
     }
 }

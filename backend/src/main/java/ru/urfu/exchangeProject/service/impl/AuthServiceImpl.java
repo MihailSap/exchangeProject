@@ -158,19 +158,52 @@ public class AuthServiceImpl implements AuthService {
         refreshTokenService.delete(refreshToken);
     }
 
+//    @Override
+//    public JwtResponse getAccessToken(String refreshToken) throws UserNotFoundException, RefreshTokenNotFoundException {
+//        if (jwtProvider.validateRefreshToken(refreshToken)) {
+//            final Claims claims = jwtProvider.getRefreshClaims(refreshToken);
+//            final String email = claims.getSubject();
+//            User user = userService.getByEmail(email);
+//            RefreshToken saveRefreshToken = refreshTokenService.getByUser(user);
+//            if (saveRefreshToken != null && refreshToken.equals(saveRefreshToken.getBody())) {
+//                final String accessToken = jwtProvider.generateAccessToken(user).body();
+//                return new JwtResponse(accessToken, null);
+//            }
+//        }
+//        return new JwtResponse(null, null);
+//    }
+
     @Override
-    public JwtResponse getAccessToken(String refreshToken) throws UserNotFoundException, RefreshTokenNotFoundException {
-        if (jwtProvider.validateRefreshToken(refreshToken)) {
-            final Claims claims = jwtProvider.getRefreshClaims(refreshToken);
-            final String email = claims.getSubject();
-            User user = userService.getByEmail(email);
-            RefreshToken saveRefreshToken = refreshTokenService.getByUser(user);
-            if (saveRefreshToken != null && refreshToken.equals(saveRefreshToken.getBody())) {
-                final String accessToken = jwtProvider.generateAccessToken(user).body();
-                return new JwtResponse(accessToken, null);
-            }
+    public JwtResponse getAccessToken(String refreshToken) {
+        if (refreshToken == null
+                || refreshToken.isBlank()
+                || !jwtProvider.validateRefreshToken(refreshToken)) {
+            throw new UnauthorizedException(ErrorCode.UNAUTHORIZED);
         }
-        return new JwtResponse(null, null);
+
+        Claims claims = jwtProvider.getRefreshClaims(refreshToken);
+
+        User user;
+        try {
+            user = userService.getByEmail(claims.getSubject());
+        } catch (UserNotFoundException exception) {
+            throw new UnauthorizedException(ErrorCode.UNAUTHORIZED);
+        }
+
+        RefreshToken savedRefreshToken;
+        try {
+            savedRefreshToken = refreshTokenService.getByUser(user);
+        } catch (RefreshTokenNotFoundException exception) {
+            throw new UnauthorizedException(ErrorCode.UNAUTHORIZED);
+        }
+
+        if (savedRefreshToken == null
+                || !refreshToken.equals(savedRefreshToken.getBody())) {
+            throw new UnauthorizedException(ErrorCode.UNAUTHORIZED);
+        }
+
+        String accessToken = jwtProvider.generateAccessToken(user).body();
+        return new JwtResponse(accessToken, null);
     }
 
     @Transactional

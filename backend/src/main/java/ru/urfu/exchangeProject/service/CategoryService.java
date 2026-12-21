@@ -24,4 +24,6 @@ public interface CategoryService {
     Category softDelete(Category category);
 
     void delete(Category category);
+
+    boolean isEffectivelyActive(Category category);
 }

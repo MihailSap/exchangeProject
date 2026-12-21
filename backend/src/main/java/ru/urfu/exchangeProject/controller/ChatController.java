@@ -87,19 +87,12 @@ public class ChatController {
 
     @Operation(description = "Детали чата")
     @GetMapping("/{id}")
-    public BaseResponse<ChatResponse> getById(@PathVariable("id") Long id){
+    public BaseResponse<ChatResponse> getById(@PathVariable("id") Long id) {
         User authenticatedUser = authService.getAuthenticatedUser();
         Chat chat = chatService.getById(id);
         validateChatMember(chat, authenticatedUser);
 
-        User chatMember;
-        if(authenticatedUser.equals(chat.getRecipient())){
-            chatMember = chat.getInitiator();
-        } else {
-            chatMember = chat.getRecipient();
-        }
-
-        ChatResponse chatResponse = mapToChatResponse(chat, chatMember);
+        ChatResponse chatResponse = mapToChatResponse(chat, authenticatedUser);
         return new BaseResponse<>(chatResponse);
     }
 
@@ -209,14 +202,38 @@ public class ChatController {
 
     private ChatResponse mapToChatResponse(Chat chat, User authenticatedUser){
         int unreadMessagesCount = chatService.getUnreadMessageIds(chat, authenticatedUser).size();
+        User interlocutor = getInterlocutor(chat, authenticatedUser);
         Lot lot = chat.getLot();
-        User user = lot.getUser();
-        ReviewStatistics reviewStatistics = reviewService.getReviewStatistics(user.getId());
-        LotResponse lotResponse = lotMapper.mapToLotResponse(lot, reviewStatistics);
-        UserShortResponse userShortResponse = userMapper.mapToUserShortResponse(authenticatedUser, reviewStatistics);
+        User lotOwner = lot.getUser();
+        ReviewStatistics lotOwnerReviewStatistics = reviewService.getReviewStatistics(lotOwner.getId());
+        ReviewStatistics interlocutorReviewStatistics = reviewService.getReviewStatistics(interlocutor.getId());
+        LotResponse lotResponse = lotMapper.mapToLotResponse(lot, lotOwnerReviewStatistics);
+
+        UserShortResponse userShortResponse = userMapper.mapToUserShortResponse(
+                interlocutor,
+                interlocutorReviewStatistics
+        );
+
         Message lastMessage = chatService.getLastMessage(chat);
         MessageShortResponse messageShortResponse = chatMapper.mapToMessageShortResponse(lastMessage);
         return chatMapper.mapToChatResponse(
-                chat, lotResponse, userShortResponse, messageShortResponse, unreadMessagesCount);
+                chat,
+                lotResponse,
+                userShortResponse,
+                messageShortResponse,
+                unreadMessagesCount
+        );
+    }
+
+    private User getInterlocutor(Chat chat, User authenticatedUser) {
+        if (Objects.equals(chat.getInitiator().getId(), authenticatedUser.getId())) {
+            return chat.getRecipient();
+        }
+
+        if (Objects.equals(chat.getRecipient().getId(), authenticatedUser.getId())) {
+            return chat.getInitiator();
+        }
+
+        throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
     }
 }

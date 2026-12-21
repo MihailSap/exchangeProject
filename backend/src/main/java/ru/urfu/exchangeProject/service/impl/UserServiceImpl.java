@@ -42,6 +42,7 @@ public class UserServiceImpl implements UserService {
 
     //FIXME: Задавать через переменную
     private static final long TOKEN_EXPIRATION_HOURS = 1;
+    private static final int MAX_NAME_LENGTH = 80;
 
     @Autowired
     public UserServiceImpl(
@@ -93,7 +94,8 @@ public class UserServiceImpl implements UserService {
         User user = new User();
         user.setEmail(registerRequest.email());
         String normalizedName = StringUtils.normalizeString(registerRequest.name());
-        if(normalizedName.isBlank() || normalizedName.length() > 255){
+        if (normalizedName == null || normalizedName.isBlank()
+                || normalizedName.length() > MAX_NAME_LENGTH) {
             throw new BadRequestException();
         }
         user.setName(normalizedName);
@@ -111,9 +113,10 @@ public class UserServiceImpl implements UserService {
     @Override
     public User update(UserUpdateRequest userUpdateRequest, User user) {
         String newName = userUpdateRequest.name();
-        if(newName != null && !newName.isBlank()){
+        if (newName != null) {
             String normalizedName = StringUtils.normalizeString(newName);
-            if(normalizedName.isBlank() || normalizedName.length() > 255){
+            if (normalizedName == null || normalizedName.isBlank()
+                    || normalizedName.length() > MAX_NAME_LENGTH) {
                 throw new BadRequestException();
             }
             user.setName(normalizedName);
@@ -235,7 +238,17 @@ public class UserServiceImpl implements UserService {
             throw new BadRequestException();
         }
 
-        String searchQuery = q.toLowerCase(Locale.ROOT);
+        String searchQuery;
+        String normalizedQuery = StringUtils.normalizeSearchString(q);
+        if(normalizedQuery == null){
+            searchQuery = "";
+        } else {
+            searchQuery = normalizedQuery;
+        }
+
+        if (searchQuery.length() > 200) {
+            throw new BadRequestException();
+        }
 
         Specification<User> specification = (root, query, criteriaBuilder) -> {
             List<Predicate> predicates = new ArrayList<>();

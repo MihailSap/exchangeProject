@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - changeSet:
+      id: 26
+      author: SapeginMihail
+      changes:
+        - modifyDataType:
+            tableName: users
+            columnName: name
+            newDataType: varchar(80)

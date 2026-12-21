@@ -5,9 +5,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import ru.urfu.exchangeProject.dto.category.CategoryCreateRequest;
 import ru.urfu.exchangeProject.dto.category.CategoryUpdateRequest;
+import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
 import ru.urfu.exchangeProject.exception.customEx.news.CategoryCircularHierarchyException;
 import ru.urfu.exchangeProject.exception.customEx.news.CategoryNotFound;
 import ru.urfu.exchangeProject.exception.customEx.news.SlugExistsException;
+import ru.urfu.exchangeProject.exception.globalEx.ConflictException;
 import ru.urfu.exchangeProject.model.category.Category;
 import ru.urfu.exchangeProject.repository.CategoryRepository;
 import ru.urfu.exchangeProject.service.CategoryService;
@@ -135,12 +137,22 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Transactional
     @Override
-    public void delete(Category category){
-        List<Category> categoryChildren = category.getChildren();
-        for(Category childCategory : categoryChildren){
+    public void delete(Category categoryToDelete) {
+        Long categoryId = categoryToDelete.getId();
+        boolean hasLots = categoryRepository.existsLotsByCategoryId(categoryId);
+        boolean hasWants = categoryRepository.existsWantsByCategoryId(categoryId);
+
+        if (hasLots || hasWants) {
+            throw new ConflictException(ErrorCode.CATEGORY_HAS_DEPENDENCIES);
+        }
+
+        List<Category> categoryChildren = categoryToDelete.getChildren();
+
+        for (Category childCategory : categoryChildren) {
             childCategory.setParent(null);
         }
+
         categoryChildren.clear();
-        categoryRepository.delete(category);
+        categoryRepository.delete(categoryToDelete);
     }
 }

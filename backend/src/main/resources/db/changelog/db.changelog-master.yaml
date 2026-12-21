@@ -49,3 +49,5 @@ databaseChangeLog:
       file: db/changelog/changeset/024-modify-data-types.yml
   - include:
       file: db/changelog/changeset/025-add-check-to-reviews.yml
+  - include:
+      file: db/changelog/changeset/026-modify-data-types.yml

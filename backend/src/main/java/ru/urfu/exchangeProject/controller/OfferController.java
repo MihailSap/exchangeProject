@@ -253,7 +253,9 @@ public class OfferController {
         }
 
         Offer updatedOffer = offerService.complete(offer, user);
-        chatService.archive(updatedOffer.getChat());
+        if(updatedOffer.getStatus() == OfferStatus.COMPLETED){
+            chatService.archive(updatedOffer.getChat());
+        }
 
         OfferResponse offerResponse = offerMapper.mapToOfferResponse(updatedOffer);
         return new BaseResponse<>(offerResponse);

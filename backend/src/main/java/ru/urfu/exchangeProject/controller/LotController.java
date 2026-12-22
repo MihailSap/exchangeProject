@@ -148,6 +148,10 @@ public class LotController {
                 perPage
         );
 
+        Map<LotStatus, Long> statusCounts = Boolean.TRUE.equals(isMine)
+                ? lotService.getStatusCounts(currentUser.getId())
+                : Map.of();
+
         List<LotResponse> lotResponses = lotPage
                 .map(l -> lotMapper.mapToLotResponse(
                         l,
@@ -160,7 +164,8 @@ public class LotController {
                 new LotListResponse.Meta(
                         page,
                         perPage,
-                        lotPage.getTotalElements()
+                        lotPage.getTotalElements(),
+                        statusCounts
                 )
         );
     }

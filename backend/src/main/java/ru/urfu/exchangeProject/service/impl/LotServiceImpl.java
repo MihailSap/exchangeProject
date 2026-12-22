@@ -18,6 +18,7 @@ import ru.urfu.exchangeProject.model.lot.*;
 import ru.urfu.exchangeProject.model.lot.want.Want;
 import ru.urfu.exchangeProject.model.notification.NotificationPriority;
 import ru.urfu.exchangeProject.model.notification.NotificationType;
+import ru.urfu.exchangeProject.model.offer.Offer;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.repository.LotRepository;
@@ -355,6 +356,17 @@ public class LotServiceImpl implements LotService {
         lot.setStatus(LotStatus.MODERATION);
         lot.setUpdatedAt(Instant.now());
 
+        for(Offer offer : lot.getOffersAsTarget()){
+            notificationService.create(
+                    offer.getInitiator(),
+                    NotificationType.LOT_UPDATED,
+                    NotificationPriority.IMPORTANT,
+                    "Лот %s обновлен".formatted(lot.getTitle()),
+                    "Лот %s обновлен".formatted(lot.getTitle()),
+                    null
+            );
+        }
+
         return lotRepository.save(lot);
     }
 
@@ -467,6 +479,22 @@ public class LotServiceImpl implements LotService {
 
         lotPhotoService.delete(lotPhoto);
         updateAfterAttachmentDeletion(lot);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Map<LotStatus, Long> getStatusCounts(long userId) {
+        Map<LotStatus, Long> counts = new EnumMap<>(LotStatus.class);
+
+        for (LotStatus status : LotStatus.values()) {
+            counts.put(status, 0L);
+        }
+
+        lotRepository.countByStatusForUser(userId).forEach(item ->
+                counts.put(item.getStatus(), item.getLotCount())
+        );
+
+        return counts;
     }
 
     @Transactional

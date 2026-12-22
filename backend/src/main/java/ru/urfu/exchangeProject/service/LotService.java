@@ -13,6 +13,7 @@ import ru.urfu.exchangeProject.model.user.User;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 public interface LotService {
 
@@ -59,4 +60,6 @@ public interface LotService {
     void deletePhoto(Lot lot, LotPhoto lotPhoto);
 
     void deleteWant(Lot lot, Want want);
+
+    Map<LotStatus, Long> getStatusCounts(long userId);
 }

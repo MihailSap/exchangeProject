@@ -244,7 +244,18 @@ public interface LotRepository extends JpaRepository<Lot, Long> {
             Pageable pageable
     );
 
+    @Query("""
+        SELECT l.status AS status, COUNT(l.id) AS lotCount
+        FROM Lot l
+        WHERE l.user.id = :userId
+        GROUP BY l.status
+        """)
+    List<StatusCount> countByStatusForUser(@Param("userId") Long userId);
 
+    interface StatusCount {
+        LotStatus getStatus();
+        Long getLotCount();
+    }
 
     Page<Lot> findAllByStatus(LotStatus status, Pageable pageable);
 }

@@ -16,6 +16,8 @@ import ru.urfu.exchangeProject.exception.customEx.news.*;
 import ru.urfu.exchangeProject.model.category.Category;
 import ru.urfu.exchangeProject.model.lot.*;
 import ru.urfu.exchangeProject.model.lot.want.Want;
+import ru.urfu.exchangeProject.model.notification.NotificationPriority;
+import ru.urfu.exchangeProject.model.notification.NotificationType;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.repository.LotRepository;
@@ -33,18 +35,21 @@ public class LotServiceImpl implements LotService {
     private final CategoryService categoryService;
     private final LotPhotoService lotPhotoService;
     private final WantService wantService;
+    private final NotificationService notificationService;
 
     @Autowired
     public LotServiceImpl(
             LotRepository lotRepository,
             CategoryService categoryService,
             LotPhotoService lotPhotoService,
-            WantService wantService
+            WantService wantService,
+            NotificationService notificationService
     ) {
         this.lotRepository = lotRepository;
         this.categoryService = categoryService;
         this.lotPhotoService = lotPhotoService;
         this.wantService = wantService;
+        this.notificationService = notificationService;
     }
 
     @Transactional(readOnly = true)
@@ -361,6 +366,15 @@ public class LotServiceImpl implements LotService {
         lot.setPublishedAt(Instant.now());
         lot.setExpiresAt(Instant.now().plus(30, ChronoUnit.DAYS));
 
+        notificationService.create(
+                lot.getUser(),
+                NotificationType.LOT_REPUBLICATED,
+                NotificationPriority.INFO,
+                "Лот %s снова активен".formatted(lot.getTitle()),
+                "Лот %s снова активен".formatted(lot.getTitle()),
+                null
+        );
+
         return lotRepository.save(lot);
     }
 
@@ -380,6 +394,16 @@ public class LotServiceImpl implements LotService {
         Instant now = Instant.now();
         lot.setPublishedAt(now);
         lot.setExpiresAt(getExpiresAt(now));
+
+        notificationService.create(
+                lot.getUser(),
+                NotificationType.APPROVE_LOT_MODERATOR,
+                NotificationPriority.INFO,
+                "Ваш лот %s опубликован".formatted(lot.getTitle()),
+                "Ваш лот %s опубликован".formatted(lot.getTitle()),
+                null
+        );
+
         return lotRepository.save(lot);
     }
 
@@ -388,6 +412,16 @@ public class LotServiceImpl implements LotService {
     public Lot reject(Lot lot, String rejectReason){
         lot.setStatus(LotStatus.REJECTED);
         lot.setRejectReason(rejectReason);
+        notificationService.create(
+                lot.getUser(),
+                NotificationType.REJECT_LOT_MODERATOR,
+                NotificationPriority.CRITICAL,
+                "Ваше объявление было отклонено модератором",
+                "Ваше объявление было отклонено модератором. Причина: "
+                        + rejectReason
+                        + ". Вы можете изменить объявление согласно правилам площадки и отправить снова.",
+                null
+        );
         return lotRepository.save(lot);
     }
 

@@ -19,11 +19,14 @@ import ru.urfu.exchangeProject.dto.auth.RegisterRequest;
 import ru.urfu.exchangeProject.dto.user.UserUpdateRequest;
 import ru.urfu.exchangeProject.exception.customEx.UserNotFoundException;
 import ru.urfu.exchangeProject.exception.customEx.news.*;
+import ru.urfu.exchangeProject.model.notification.NotificationPriority;
+import ru.urfu.exchangeProject.model.notification.NotificationType;
 import ru.urfu.exchangeProject.model.user.Role;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.repository.UserRepository;
 import ru.urfu.exchangeProject.service.FileService;
+import ru.urfu.exchangeProject.service.NotificationService;
 import ru.urfu.exchangeProject.service.OfferService;
 import ru.urfu.exchangeProject.service.UserService;
 
@@ -38,6 +41,7 @@ public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final OfferService offerService;
+    private final NotificationService notificationService;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final int TOKEN_BYTES = 32;
@@ -51,12 +55,14 @@ public class UserServiceImpl implements UserService {
             FileService fileService,
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
-            OfferService offerService
+            OfferService offerService,
+            NotificationService notificationService
     ) {
         this.fileService = fileService;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.offerService = offerService;
+        this.notificationService = notificationService;
     }
 
     public User getByEmailConfirmationToken(String token) {
@@ -86,6 +92,9 @@ public class UserServiceImpl implements UserService {
         User frozenUser = userRepository.save(user);
 
         offerService.rejectPendingOffersForUser(frozenUser);
+        notificationService.create(
+                frozenUser, NotificationType.ACCOUNT_FREEZE, NotificationPriority.CRITICAL, "Ваш аккаунт заморожен",
+                "Ваш аккаунт заморожен. Причина: " + frozenReason + ". Для разморозки обратитесь в поддержку.", null);
 
         return frozenUser;
     }
@@ -95,6 +104,10 @@ public class UserServiceImpl implements UserService {
         user.setStatus(UserStatus.ACTIVE);
         user.setFrozenAt(null);
         user.setFrozenReason(null);
+        offerService.rejectPendingOffersForUser(user);
+        notificationService.create(
+                user, NotificationType.ACCOUNT_UNFREEZE, NotificationPriority.CRITICAL, "Ваш аккаунт был разморожен.",
+                "Ваш аккаунт был разморожен. Все функции сайта снова доступны Вам", null);
         return userRepository.save(user);
     }
 

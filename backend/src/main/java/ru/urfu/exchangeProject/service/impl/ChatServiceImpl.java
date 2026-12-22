@@ -9,11 +9,14 @@ import ru.urfu.exchangeProject.model.chat.Chat;
 import ru.urfu.exchangeProject.model.chat.ChatStatus;
 import ru.urfu.exchangeProject.model.chat.Message;
 import ru.urfu.exchangeProject.model.lot.Lot;
+import ru.urfu.exchangeProject.model.notification.NotificationPriority;
+import ru.urfu.exchangeProject.model.notification.NotificationType;
 import ru.urfu.exchangeProject.model.offer.Offer;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.repository.ChatRepository;
 import ru.urfu.exchangeProject.repository.MessageRepository;
 import ru.urfu.exchangeProject.service.ChatService;
+import ru.urfu.exchangeProject.service.NotificationService;
 
 import java.time.Instant;
 import java.util.*;
@@ -23,14 +26,17 @@ public class ChatServiceImpl implements ChatService {
 
     private final ChatRepository chatRepository;
     private final MessageRepository messageRepository;
+    private final NotificationService notificationService;
 
     @Autowired
     public ChatServiceImpl(
             ChatRepository chatRepository,
-            MessageRepository messageRepository
+            MessageRepository messageRepository,
+            NotificationService notificationService
     ) {
         this.chatRepository = chatRepository;
         this.messageRepository = messageRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional(readOnly = true)
@@ -112,6 +118,15 @@ public class ChatServiceImpl implements ChatService {
             messageRepository.save(message);
 
             chat.setMessages(List.of(message));
+
+            notificationService.create(
+                    offer.getInitiator(),
+                    NotificationType.NEW_MESSAGE,
+                    NotificationPriority.IMPORTANT,
+                    "Пришло новое сообщение",
+                    "Пришло новое сообщение.",
+                    null
+            );
         }
 
         return chat;
@@ -125,6 +140,22 @@ public class ChatServiceImpl implements ChatService {
         message.setSender(user);
         message.setText(text);
         message.setCreatedAt(Instant.now());
+
+        User recipient;
+        if(user.equals(chat.getRecipient())){
+            recipient = chat.getInitiator();
+        } else {
+            recipient = chat.getRecipient();
+        }
+
+        notificationService.create(
+                recipient,
+                NotificationType.NEW_MESSAGE,
+                NotificationPriority.INFO,
+                "Пришло новое сообщение",
+                "Пришло новое сообщение.",
+                null
+        );
         messageRepository.save(message);
     }
 

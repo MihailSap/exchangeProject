@@ -12,6 +12,8 @@ import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
 import ru.urfu.exchangeProject.exception.customEx.NotFoundException;
 import ru.urfu.exchangeProject.exception.customEx.news.BadRequestException;
 import ru.urfu.exchangeProject.model.notification.Notification;
+import ru.urfu.exchangeProject.model.notification.NotificationPriority;
+import ru.urfu.exchangeProject.model.notification.NotificationType;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.repository.NotificationRepository;
 import ru.urfu.exchangeProject.service.NotificationService;
@@ -34,9 +36,12 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Transactional
     @Override
-    public Notification create(User user, String title, String text, String link) {
+    public Notification create(
+            User user, NotificationType type, NotificationPriority priority, String title, String text, String link) {
         Notification notification = new Notification();
         notification.setUser(user);
+        notification.setType(type);
+        notification.setPriority(priority);
         notification.setTitle(title);
         notification.setText(text);
         notification.setLink(link);

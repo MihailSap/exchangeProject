@@ -10,10 +10,13 @@ import ru.urfu.exchangeProject.dto.review.ReviewCreateRequest;
 import ru.urfu.exchangeProject.dto.review.ReviewStatistics;
 import ru.urfu.exchangeProject.dto.review.ReviewUpdateRequest;
 import ru.urfu.exchangeProject.exception.customEx.NotFoundException;
+import ru.urfu.exchangeProject.model.notification.NotificationPriority;
+import ru.urfu.exchangeProject.model.notification.NotificationType;
 import ru.urfu.exchangeProject.model.offer.Offer;
 import ru.urfu.exchangeProject.model.review.Review;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.repository.ReviewRepository;
+import ru.urfu.exchangeProject.service.NotificationService;
 import ru.urfu.exchangeProject.service.ReviewService;
 
 import java.time.Duration;
@@ -23,10 +26,15 @@ import java.time.Instant;
 public class ReviewServiceImpl implements ReviewService {
 
     private final ReviewRepository reviewRepository;
+    private final NotificationService notificationService;
 
     @Autowired
-    public ReviewServiceImpl(ReviewRepository reviewRepository) {
+    public ReviewServiceImpl(
+            ReviewRepository reviewRepository,
+            NotificationService notificationService
+    ) {
         this.reviewRepository = reviewRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional(readOnly = true)
@@ -84,6 +92,15 @@ public class ReviewServiceImpl implements ReviewService {
         review.setCreatedAt(now);
         review.setUpdatedAt(now);
         review.setLockedAt(now.plus(Duration.ofHours(24)));
+
+        notificationService.create(
+                offer.getInitiator(),
+                NotificationType.NEW_REVIEW,
+                NotificationPriority.IMPORTANT,
+                "На Вас оставили новый отзыв",
+                "На Вас оставили новый отзыв",
+                null
+        );
 
         return reviewRepository.save(review);
     }

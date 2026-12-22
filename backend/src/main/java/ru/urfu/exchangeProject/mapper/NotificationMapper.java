@@ -24,8 +24,12 @@ public class NotificationMapper {
     public NotificationResponse mapToNotificationResponse(Notification notification) {
         return new NotificationResponse(
                 notification.getId(),
-                notification.getType().toString().toLowerCase(Locale.ROOT),
-                notification.getPriority().toString().toLowerCase(Locale.ROOT),
+                notification.getType() != null
+                        ? notification.getType().name().toLowerCase(Locale.ROOT)
+                        : "unknown",
+                notification.getPriority() != null
+                        ? notification.getPriority().name().toLowerCase(Locale.ROOT)
+                        : "info",
                 notification.getTitle(),
                 notification.getText(),
                 notification.getLink(),

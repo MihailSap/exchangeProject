@@ -219,7 +219,7 @@ public class OfferController {
         validateInitiator(offer.getInitiator().getId(), user.getId());
         validateOfferStatus(offer);
 
-        Offer rejectedOffer = offerService.cancel(offer);
+        Offer rejectedOffer = offerService.cancel(offer, user);
         OfferResponse offerResponse = offerMapper.mapToOfferResponse(rejectedOffer);
         return new BaseResponse<>(offerResponse);
     }

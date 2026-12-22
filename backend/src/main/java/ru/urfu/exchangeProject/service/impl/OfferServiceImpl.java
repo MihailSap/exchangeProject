@@ -8,6 +8,8 @@ import ru.urfu.exchangeProject.exception.customEx.NotFoundException;
 import ru.urfu.exchangeProject.exception.customEx.news.LotNotFoundException;
 import ru.urfu.exchangeProject.model.lot.Lot;
 import ru.urfu.exchangeProject.model.lot.LotStatus;
+import ru.urfu.exchangeProject.model.notification.NotificationPriority;
+import ru.urfu.exchangeProject.model.notification.NotificationType;
 import ru.urfu.exchangeProject.model.offer.Offer;
 import ru.urfu.exchangeProject.model.offer.OfferItem;
 import ru.urfu.exchangeProject.model.offer.OfferStatus;
@@ -118,6 +120,15 @@ public class OfferServiceImpl implements OfferService {
             offer.addItem(offeredLot);
         }
 
+        notificationService.create(
+                targetLot.getUser(),
+                NotificationType.NEW_OFFER,
+                NotificationPriority.IMPORTANT,
+                "Вам поступило новое предложение обмена",
+                "Вам поступило новое предложение обмена",
+                null
+        );
+
         return offerRepository.save(offer);
     }
 
@@ -146,6 +157,15 @@ public class OfferServiceImpl implements OfferService {
             otherOffer.setStatus(OfferStatus.REJECTED);
         }
 
+        notificationService.create(
+                offer.getInitiator(),
+                NotificationType.OFFER_ACCEPTED,
+                NotificationPriority.IMPORTANT,
+                "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " принято.",
+                "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " принято.",
+                null
+        );
+
         return offerRepository.save(offer);
     }
 
@@ -154,13 +174,31 @@ public class OfferServiceImpl implements OfferService {
     public Offer reject(Offer offer) {
         offer.setStatus(OfferStatus.REJECTED);
         offer.setRespondedAt(Instant.now());
+
+        notificationService.create(
+                offer.getInitiator(),
+                NotificationType.OFFER_REJECTED,
+                NotificationPriority.IMPORTANT,
+                "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " отклонено.",
+                "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " отклонено.",
+                null
+        );
+
         return offerRepository.save(offer);
     }
 
     @Transactional
     @Override
-    public Offer cancel(Offer offer) {
+    public Offer cancel(Offer offer, User user) {
         offer.setStatus(OfferStatus.CANCELLED);
+        notificationService.create(
+                getAnotherParticipant(user, offer),
+                NotificationType.OFFER_CANCELLED,
+                NotificationPriority.INFO,
+                "Обмен отменен. Лоты возвращены в активные",
+                "Обмен отменен. Лоты возвращены в активные",
+                null
+        );
         return offerRepository.save(offer);
     }
 
@@ -182,6 +220,7 @@ public class OfferServiceImpl implements OfferService {
     @Transactional
     @Override
     public Offer complete(Offer managedOffer, User authenticatedUser) {
+        User anotherParticipant = getAnotherParticipant(authenticatedUser, managedOffer);
         if (authenticatedUser.equals(managedOffer.getInitiator())) {
             managedOffer.setInitiatorCompleted(true);
         } else if (authenticatedUser.equals(managedOffer.getRecipient())) {
@@ -199,6 +238,15 @@ public class OfferServiceImpl implements OfferService {
                 && Boolean.TRUE.equals(managedOffer.getRecipientCompleted())) {
             managedOffer.setStatus(OfferStatus.COMPLETED);
             managedOffer.setCompletedAt(Instant.now());
+
+            notificationService.create(
+                    anotherParticipant,
+                    NotificationType.OFFER_COMPLETED,
+                    NotificationPriority.INFO,
+                    "Обмен завершен. Вы можете оставить отзыв",
+                    "Обмен завершен. Вы можете оставить отзыв",
+                    null
+            );
 
             List<Lot> lots = new ArrayList<>();
             lots.add(managedOffer.getTargetLot());
@@ -246,25 +294,29 @@ public class OfferServiceImpl implements OfferService {
         Instant now = Instant.now();
 
         for (Offer offer : offers) {
-            User anotherParticipant;
-            if (Objects.equals(offer.getInitiator().getId(), user.getId())) {
-                anotherParticipant = offer.getRecipient();
-            } else {
-                anotherParticipant = offer.getInitiator();
-            }
+            User anotherParticipant = getAnotherParticipant(user, offer);
 
             offer.setStatus(OfferStatus.REJECTED);
             offer.setRespondedAt(now);
 
             notificationService.create(
-                    anotherParticipant,
-                    "Предложение отклонено",
-                    "Предложение №" + offer.getId()
-                            + " автоматически отклонено, поскольку аккаунт другого участника заморожен.",
+                    offer.getInitiator(),
+                    NotificationType.OFFER_REJECTED,
+                    NotificationPriority.IMPORTANT,
+                    "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " отклонено.",
+                    "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " отклонено.",
                     null
             );
         }
 
         offerRepository.saveAll(offers);
+    }
+
+    private User getAnotherParticipant(User user, Offer offer){
+        if (Objects.equals(offer.getInitiator().getId(), user.getId())) {
+            return offer.getRecipient();
+        }
+
+        return offer.getInitiator();
     }
 }

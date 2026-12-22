@@ -2,13 +2,22 @@ package ru.urfu.exchangeProject.service;
 
 import org.springframework.data.domain.Page;
 import ru.urfu.exchangeProject.model.notification.Notification;
+import ru.urfu.exchangeProject.model.notification.NotificationPriority;
+import ru.urfu.exchangeProject.model.notification.NotificationType;
 import ru.urfu.exchangeProject.model.user.User;
 
 import java.util.List;
 
 public interface NotificationService {
     Notification getById(Long id);
-    Notification create(User user, String title, String text, String link);
+    Notification create(
+            User user,
+            NotificationType type,
+            NotificationPriority priority,
+            String title,
+            String text,
+            String link
+    );
     List<Notification> getUnreadByUser(User user);
     void readNotifications(List<Notification> notifications);
     Page<Notification> getNotificationsByUser(

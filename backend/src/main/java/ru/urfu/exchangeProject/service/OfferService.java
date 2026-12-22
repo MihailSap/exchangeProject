@@ -35,7 +35,7 @@ public interface OfferService {
 
     Offer reject(Offer offer);
 
-    Offer cancel(Offer offer);
+    Offer cancel(Offer offer, User user);
 
     Offer fail(Offer offer);
 

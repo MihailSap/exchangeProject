@@ -158,21 +158,6 @@ public class AuthServiceImpl implements AuthService {
         refreshTokenService.delete(refreshToken);
     }
 
-//    @Override
-//    public JwtResponse getAccessToken(String refreshToken) throws UserNotFoundException, RefreshTokenNotFoundException {
-//        if (jwtProvider.validateRefreshToken(refreshToken)) {
-//            final Claims claims = jwtProvider.getRefreshClaims(refreshToken);
-//            final String email = claims.getSubject();
-//            User user = userService.getByEmail(email);
-//            RefreshToken saveRefreshToken = refreshTokenService.getByUser(user);
-//            if (saveRefreshToken != null && refreshToken.equals(saveRefreshToken.getBody())) {
-//                final String accessToken = jwtProvider.generateAccessToken(user).body();
-//                return new JwtResponse(accessToken, null);
-//            }
-//        }
-//        return new JwtResponse(null, null);
-//    }
-
     @Override
     public JwtResponse getAccessToken(String refreshToken) {
         if (refreshToken == null

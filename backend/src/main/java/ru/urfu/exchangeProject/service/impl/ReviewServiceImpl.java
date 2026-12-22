@@ -94,7 +94,7 @@ public class ReviewServiceImpl implements ReviewService {
         review.setLockedAt(now.plus(Duration.ofHours(24)));
 
         notificationService.create(
-                offer.getInitiator(),
+                reviewRecipient,
                 NotificationType.NEW_REVIEW,
                 NotificationPriority.IMPORTANT,
                 "На Вас оставили новый отзыв",

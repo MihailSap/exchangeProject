@@ -134,20 +134,16 @@ public class ChatController {
         User authenticatedUser = authService.getAuthenticatedUser();
         UserValidationUtils.validateEmailConfirmed(authenticatedUser);
 
-        if(messagesReadRequest.ids() == null || messagesReadRequest.ids().isEmpty()){
+        List<Long> messageIds = messagesReadRequest.ids();
+        if (messageIds == null || messageIds.isEmpty()
+                || messageIds.stream().anyMatch(Objects::isNull)) {
             throw new BadRequestException();
         }
-        for(Long messageId : messagesReadRequest.ids()){
-            Message message = chatService.getMessageById(messageId);
-            validateChatMember(message.getChat(), authenticatedUser);
-            if(authenticatedUser.equals(message.getSender())){
-                throw new BadRequestException();
-            }
-            if(message.getReadAt() != null){
-                continue;
-            }
-            chatService.readMessage(message);
-        }
+
+        Chat chat = chatService.getById(id);
+        validateChatMember(chat, authenticatedUser);
+
+        chatService.readMessages(id, messageIds, authenticatedUser);
     }
 
     @Operation(description = "Получить id непрочитанных сообщений")

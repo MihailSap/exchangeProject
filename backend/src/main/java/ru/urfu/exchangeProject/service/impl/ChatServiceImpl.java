@@ -5,10 +5,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
 import ru.urfu.exchangeProject.exception.customEx.NotFoundException;
+import ru.urfu.exchangeProject.exception.customEx.news.BadRequestException;
+import ru.urfu.exchangeProject.exception.globalEx.ForbiddenException;
 import ru.urfu.exchangeProject.model.chat.Chat;
 import ru.urfu.exchangeProject.model.chat.ChatStatus;
 import ru.urfu.exchangeProject.model.chat.Message;
 import ru.urfu.exchangeProject.model.lot.Lot;
+import ru.urfu.exchangeProject.model.lot.LotStatus;
 import ru.urfu.exchangeProject.model.notification.NotificationPriority;
 import ru.urfu.exchangeProject.model.notification.NotificationType;
 import ru.urfu.exchangeProject.model.offer.Offer;
@@ -37,6 +40,61 @@ public class ChatServiceImpl implements ChatService {
         this.chatRepository = chatRepository;
         this.messageRepository = messageRepository;
         this.notificationService = notificationService;
+    }
+
+    @Transactional
+    @Override
+    public void readMessages(Long chatId, List<Long> messageIds, User user) {
+        if (messageIds == null || messageIds.isEmpty()
+                || messageIds.stream().anyMatch(Objects::isNull)) {
+            throw new BadRequestException();
+        }
+
+        Chat chat = chatRepository.findById(chatId)
+                .orElseThrow(() -> new NotFoundException(ErrorCode.CHAT_NOT_FOUND));
+
+        if (!Objects.equals(chat.getInitiator().getId(), user.getId())
+                && !Objects.equals(chat.getRecipient().getId(), user.getId())) {
+            throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
+        }
+
+        Set<Long> uniqueIds = new LinkedHashSet<>(messageIds);
+        List<Message> messages = messageRepository.findAllById(uniqueIds);
+
+        if (messages.size() != uniqueIds.size()) {
+            throw new NotFoundException(ErrorCode.MESSAGE_NOT_FOUND);
+        }
+
+        Map<Long, Message> messagesById = new HashMap<>();
+        for (Message message : messages) {
+            messagesById.put(message.getId(), message);
+        }
+
+        for (Long messageId : uniqueIds) {
+            Message message = messagesById.get(messageId);
+
+            if (!Objects.equals(message.getChat().getId(), chatId)) {
+                throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
+            }
+
+            if (Objects.equals(message.getSender().getId(), user.getId())) {
+                throw new BadRequestException();
+            }
+        }
+
+        Instant readAt = Instant.now();
+
+        List<Message> messagesToUpdate = new ArrayList<>();
+        for (Message message : messages) {
+            if (message.getReadAt() == null) {
+                message.setReadAt(readAt);
+                messagesToUpdate.add(message);
+            }
+        }
+
+        if (!messagesToUpdate.isEmpty()) {
+            messageRepository.saveAll(messagesToUpdate);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -109,6 +167,8 @@ public class ChatServiceImpl implements ChatService {
         chat.setCreatedAt(instant);
         chatRepository.save(chat);
 
+        validateCanSendMessages(chat);
+
         if(messageText != null && !messageText.isBlank()){
             Message message = new Message();
             message.setChat(chat);
@@ -120,7 +180,7 @@ public class ChatServiceImpl implements ChatService {
             chat.setMessages(List.of(message));
 
             notificationService.create(
-                    offer.getInitiator(),
+                    chat.getRecipient(),
                     NotificationType.NEW_MESSAGE,
                     NotificationPriority.IMPORTANT,
                     "Пришло новое сообщение",
@@ -135,6 +195,8 @@ public class ChatServiceImpl implements ChatService {
     @Transactional
     @Override
     public void createMessage(Chat chat, User user, String text){
+        validateCanSendMessages(chat);
+
         Message message = new Message();
         message.setChat(chat);
         message.setSender(user);
@@ -171,5 +233,32 @@ public class ChatServiceImpl implements ChatService {
     public void archive(Chat chat){
         chat.setArchivedAt(Instant.now());
         chatRepository.save(chat);
+    }
+
+    private void validateCanSendMessages(Chat chat) {
+        if (chat.getArchivedAt() != null) {
+            throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
+        }
+
+        LotStatus lotStatus = chat.getLot().getStatus();
+        Offer offer = chat.getOffer();
+
+        if (offer == null) {
+            if (lotStatus != LotStatus.ACTIVE && lotStatus != LotStatus.IN_EXCHANGE) {
+                throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
+            }
+            return;
+        }
+
+        boolean allowed = switch (offer.getStatus()) {
+            case SENT, VIEWED -> lotStatus == LotStatus.ACTIVE;
+            case ACCEPTED, HALF_COMPLETED -> lotStatus == LotStatus.IN_EXCHANGE;
+            case REJECTED, CANCELLED -> lotStatus == LotStatus.ACTIVE;
+            case COMPLETED -> false;
+        };
+
+        if (!allowed) {
+            throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
+        }
     }
 }

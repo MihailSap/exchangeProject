@@ -3,6 +3,7 @@ package ru.urfu.exchangeProject.exception.handler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.mail.MailException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.http.ResponseEntity;
@@ -95,6 +96,20 @@ public class GlobalExceptionHandler {
         ExceptionErrorResponse exceptionErrorResponse = new ExceptionErrorResponse(
                 ErrorCode.LOT_CONFLICT, null, null);
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ExceptionResponse(exceptionErrorResponse));
+    }
+
+    @ExceptionHandler(MailException.class)
+    public ResponseEntity<ExceptionResponse> handleMailException(MailException ex) {
+        logger.error("Mail service unavailable: {}", ex.getMessage(), ex);
+
+        ExceptionErrorResponse exceptionErrorResponse = new ExceptionErrorResponse(
+                ErrorCode.EMAIL_SERVICE_UNAVAILABLE,
+                "Почтовый сервис временно недоступен. Попробуйте позже.",
+                null
+        );
+
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ExceptionResponse(exceptionErrorResponse));
     }
 
     @ExceptionHandler(UserConflictException.class)

@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
 import ru.urfu.exchangeProject.exception.customEx.NotFoundException;
 import ru.urfu.exchangeProject.exception.customEx.news.LotNotFoundException;
+import ru.urfu.exchangeProject.model.chat.Chat;
 import ru.urfu.exchangeProject.model.lot.Lot;
 import ru.urfu.exchangeProject.model.lot.LotStatus;
 import ru.urfu.exchangeProject.model.notification.NotificationPriority;
@@ -14,6 +15,7 @@ import ru.urfu.exchangeProject.model.offer.Offer;
 import ru.urfu.exchangeProject.model.offer.OfferItem;
 import ru.urfu.exchangeProject.model.offer.OfferStatus;
 import ru.urfu.exchangeProject.model.user.User;
+import ru.urfu.exchangeProject.repository.ChatRepository;
 import ru.urfu.exchangeProject.repository.OfferRepository;
 import ru.urfu.exchangeProject.service.LotService;
 import ru.urfu.exchangeProject.service.NotificationService;
@@ -26,10 +28,7 @@ import jakarta.persistence.criteria.Predicate;
 import ru.urfu.exchangeProject.model.offer.OfferDirection;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 
 @Service
 public class OfferServiceImpl implements OfferService {
@@ -37,16 +36,19 @@ public class OfferServiceImpl implements OfferService {
     private final OfferRepository offerRepository;
     private final LotService lotService;
     private final NotificationService notificationService;
+    private final ChatRepository chatRepository;
 
     @Autowired
     public OfferServiceImpl(
             OfferRepository offerRepository,
             LotService lotService,
-            NotificationService notificationService
+            NotificationService notificationService,
+            ChatRepository chatRepository
     ) {
         this.offerRepository = offerRepository;
         this.lotService = lotService;
         this.notificationService = notificationService;
+        this.chatRepository = chatRepository;
     }
 
     @Transactional(readOnly = true)
@@ -120,6 +122,9 @@ public class OfferServiceImpl implements OfferService {
             offer.addItem(offeredLot);
         }
 
+        Offer savedOffer = offerRepository.save(offer);
+        attachOfferToExistingChat(savedOffer);
+
         notificationService.create(
                 targetLot.getUser(),
                 NotificationType.NEW_OFFER,
@@ -129,7 +134,7 @@ public class OfferServiceImpl implements OfferService {
                 null
         );
 
-        return offerRepository.save(offer);
+        return savedOffer;
     }
 
     @Transactional
@@ -172,18 +177,7 @@ public class OfferServiceImpl implements OfferService {
     @Transactional
     @Override
     public Offer reject(Offer offer) {
-        offer.setStatus(OfferStatus.REJECTED);
-        offer.setRespondedAt(Instant.now());
-
-        notificationService.create(
-                offer.getInitiator(),
-                NotificationType.OFFER_REJECTED,
-                NotificationPriority.IMPORTANT,
-                "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " отклонено.",
-                "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " отклонено.",
-                null
-        );
-
+        rejectAndNotify(offer, offer.getInitiator());
         return offerRepository.save(offer);
     }
 
@@ -262,20 +256,25 @@ public class OfferServiceImpl implements OfferService {
     @Transactional
     @Override
     public void rejectOffersByLotAndDeleteLot(Lot lot, List<OfferItem> offerItems, List<Offer> offersAsTarget){
+        User actionUser = lot.getUser();
+
         if(offerItems != null && !offerItems.isEmpty()) {
             for(OfferItem offerItem : offerItems){
                 Offer offer = offerItem.getOffer();
                 OfferStatus offerStatus = offer.getStatus();
                 if(offerStatus == OfferStatus.SENT || offerStatus == OfferStatus.VIEWED){
-                    reject(offer);
+                    rejectAndNotify(offer, getAnotherParticipant(actionUser, offer));
+                    offerRepository.save(offer);
                 }
             }
         }
+
         if(offersAsTarget != null && !offersAsTarget.isEmpty()){
             for(Offer offer : offersAsTarget){
                 OfferStatus offerStatus = offer.getStatus();
                 if(offerStatus == OfferStatus.SENT || offerStatus == OfferStatus.VIEWED){
-                    reject(offer);
+                    rejectAndNotify(offer, getAnotherParticipant(actionUser, offer));
+                    offerRepository.save(offer);
                 }
             }
         }
@@ -291,22 +290,8 @@ public class OfferServiceImpl implements OfferService {
                 List.of(OfferStatus.SENT, OfferStatus.VIEWED)
         );
 
-        Instant now = Instant.now();
-
         for (Offer offer : offers) {
-            User anotherParticipant = getAnotherParticipant(user, offer);
-
-            offer.setStatus(OfferStatus.REJECTED);
-            offer.setRespondedAt(now);
-
-            notificationService.create(
-                    offer.getInitiator(),
-                    NotificationType.OFFER_REJECTED,
-                    NotificationPriority.IMPORTANT,
-                    "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " отклонено.",
-                    "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " отклонено.",
-                    null
-            );
+            rejectAndNotify(offer, getAnotherParticipant(user, offer));
         }
 
         offerRepository.saveAll(offers);
@@ -318,5 +303,41 @@ public class OfferServiceImpl implements OfferService {
         }
 
         return offer.getInitiator();
+    }
+
+    private void rejectAndNotify(Offer offer, User notificationRecipient) {
+        offer.setStatus(OfferStatus.REJECTED);
+        offer.setRespondedAt(Instant.now());
+
+        notificationService.create(
+                notificationRecipient,
+                NotificationType.OFFER_REJECTED,
+                NotificationPriority.IMPORTANT,
+                "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " отклонено.",
+                "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " отклонено.",
+                null
+        );
+    }
+
+    private void attachOfferToExistingChat(Offer offer) {
+        Optional<Chat> chat = chatRepository.findByInitiatorAndRecipientAndLot(
+                offer.getInitiator(),
+                offer.getRecipient(),
+                offer.getTargetLot()
+        );
+
+        if (chat.isEmpty()) {
+            chat = chatRepository.findByInitiatorAndRecipientAndLot(
+                    offer.getRecipient(),
+                    offer.getInitiator(),
+                    offer.getTargetLot()
+            );
+        }
+
+        chat.filter(existingChat -> existingChat.getArchivedAt() == null)
+                .ifPresent(existingChat -> {
+                    existingChat.setOffer(offer);
+                    chatRepository.save(existingChat);
+                });
     }
 }

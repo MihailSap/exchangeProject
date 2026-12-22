@@ -87,7 +87,7 @@ public class EmailServiceImpl implements EmailService {
         String confirmationUrl = publicUrl + "/confirm-email?token=" + token;
         sendEmail(
                 email,
-                "CodeMasters: Подтверждение почты",
+                "ExchangeIt: Подтверждение почты",
                 "Для подтверждения почты перейдите по ссылке: " + confirmationUrl
         );
     }
@@ -97,7 +97,7 @@ public class EmailServiceImpl implements EmailService {
         String passwordResetUrl = publicUrl + "/reset-password?token=" + token;
         sendEmail(
                 email,
-                "CodeMasters: Сброс пароля",
+                "ExchangeIt: Сброс пароля",
                 "Для сброса пароля перейдите по ссылке: " + passwordResetUrl
         );
     }

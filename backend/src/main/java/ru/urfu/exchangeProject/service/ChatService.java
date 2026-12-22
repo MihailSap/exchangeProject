@@ -21,4 +21,5 @@ public interface ChatService {
     void createMessage(Chat chat, User user, String text);
     void readMessage(Message message);
     void archive(Chat chat);
+    void readMessages(Long chatId, List<Long> messageIds, User user);
 }

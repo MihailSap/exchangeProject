@@ -11,6 +11,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import ru.urfu.exchangeProject.PathsConstants;
 import ru.urfu.exchangeProject.dto.BaseResponse;
+import ru.urfu.exchangeProject.dto.chat.ChatResponse;
 import ru.urfu.exchangeProject.dto.exceptions.ErrorCode;
 import ru.urfu.exchangeProject.dto.offer.OfferCreateRequest;
 import ru.urfu.exchangeProject.dto.offer.OfferResponse;
@@ -169,8 +170,13 @@ public class OfferController {
         }
 
         Offer offer = offerService.create(initiator, targetLot, offeredLotIdsFiltered, request.message());
-
-        chatService.create(initiator, lotOwner, targetLot, offer, request.message());
+        Optional<Chat> existingChatOptional = chatService.getByUsersAndLot(initiator, lotOwner, targetLot);
+        if(existingChatOptional.isPresent()){
+            Chat chat = existingChatOptional.get();
+            chatService.createMessage(chat, initiator, request.message());
+        } else {
+            chatService.create(initiator, lotOwner, targetLot, offer, request.message());
+        }
 
         OfferResponse offerResponse = offerMapper.mapToOfferResponse(offer);
         return new BaseResponse<>(offerResponse);

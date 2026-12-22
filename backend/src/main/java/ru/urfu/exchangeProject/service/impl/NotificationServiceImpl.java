@@ -27,6 +27,8 @@ import jakarta.persistence.criteria.Predicate;
 @Service
 public class NotificationServiceImpl implements NotificationService {
 
+    private static final int MAX_TITLE_LENGTH = 200;
+
     private final NotificationRepository notificationRepository;
 
     @Autowired
@@ -42,7 +44,7 @@ public class NotificationServiceImpl implements NotificationService {
         notification.setUser(user);
         notification.setType(type);
         notification.setPriority(priority);
-        notification.setTitle(title);
+        notification.setTitle(limitTitle(title));
         notification.setText(text);
         notification.setLink(link);
         notification.setRead(false);
@@ -155,5 +157,14 @@ public class NotificationServiceImpl implements NotificationService {
                 user,
                 Instant.now()
         );
+    }
+
+    private static String limitTitle(String title) {
+        if (title == null || title.codePointCount(0, title.length()) <= MAX_TITLE_LENGTH) {
+            return title;
+        }
+
+        int endIndex = title.offsetByCodePoints(0, MAX_TITLE_LENGTH - 3);
+        return title.substring(0, endIndex) + "...";
     }
 }

@@ -17,7 +17,6 @@ export const actionLabels = {
   cancel: "Отменить предложение",
   confirm: "Обмен состоялся",
   fail: "Обмен не состоялся",
-  resume: "Возобновить переписку",
 } satisfies Record<ChatAction, string>;
 
 export function ChatStatus({ chat }: { chat: Chat }) {
@@ -59,9 +58,9 @@ function LotGroup({ title, lots }: { title: string; lots: ChatLot[] }) {
 }
 
 const confirmationText = {
-  reject: "Предложение будет отклонено, а переписка перенесена в архив.",
-  cancel: "Предложение будет отменено, а переписка перенесена в архив.",
-  fail: "Обмен будет отменён, а переписка перенесена в архив.",
+  reject: "Предложение будет отклонено. История переписки сохранится.",
+  cancel: "Предложение будет отменено. История переписки сохранится.",
+  fail: "Обмен будет отменён. Если лот доступен, вы сможете снова общаться.",
   confirm: "Подтвердите, что вы передали и получили согласованные лоты.",
 };
 
@@ -69,11 +68,10 @@ function needsConfirmation(action: ChatAction): action is keyof typeof confirmat
   return action in confirmationText;
 }
 
-export function ChatDetails({ chat, onAction, onPropose, writable = true }: {
+export function ChatDetails({ chat, onAction, writable = true }: {
   chat: Chat;
   writable?: boolean;
   onAction: (action: ChatAction) => Promise<boolean>;
-  onPropose: () => void;
 }) {
   const { offer, lot } = chat;
   const state = describeChat(chat);
@@ -81,7 +79,7 @@ export function ChatDetails({ chat, onAction, onPropose, writable = true }: {
   const [busy, setBusy] = useState(false);
   const showProgress = offer?.status === "accepted" || offer?.status === "completed";
   const confirmed = Number(offer?.selfConfirmed) + Number(offer?.partnerConfirmed);
-  const visibleActions = state.actions.filter((action) => !offer?.reference || action === "resume");
+  const visibleActions = offer?.reference ? state.actions : [];
   const serverStatus = offer?.status === "pending" ? "SENT"
     : offer?.status === "accepted" ? "ACCEPTED"
       : offer?.status === "completed" ? "COMPLETED" : "CANCELLED";
@@ -126,11 +124,7 @@ export function ChatDetails({ chat, onAction, onPropose, writable = true }: {
         </section>
       )}
       <div className={styles.actions}>
-        {canPropose(chat) && (lot.id.startsWith("chat-") ? (
-          <button type="button" className={styles.primary} disabled={!writable} onClick={onPropose}>Предложить обмен</button>
-        ) : (
-          writable ? <Link className={styles.primary} href={`/offers/new/${encodeURIComponent(lot.id)}`}>Предложить обмен</Link> : <button type="button" className={styles.primary} disabled>Предложить обмен</button>
-        ))}
+        {canPropose(chat) && (writable ? <Link className={styles.primary} href={`/offers/new/${encodeURIComponent(lot.id)}`}>Предложить обмен</Link> : <button type="button" className={styles.primary} disabled>Предложить обмен</button>)}
         {offer?.reference && (
           <Link className={styles.secondary} href={offerPath(offer.reference, serverStatus)}>Открыть предложение</Link>
         )}
@@ -139,7 +133,7 @@ export function ChatDetails({ chat, onAction, onPropose, writable = true }: {
             key={action}
             type="button"
             disabled={busy || (!writable && action !== "confirm" && action !== "fail")}
-            className={action === "accept" || action === "confirm" || action === "resume" ? styles.primary : styles.danger}
+            className={action === "accept" || action === "confirm" ? styles.primary : styles.danger}
             onClick={() => needsConfirmation(action) ? setConfirm(action) : void perform(action)}
           >
             {actionLabels[action]}

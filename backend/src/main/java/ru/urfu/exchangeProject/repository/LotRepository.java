@@ -257,5 +257,30 @@ public interface LotRepository extends JpaRepository<Lot, Long> {
         Long getLotCount();
     }
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select l from Lot l where l.status = :status and l.expiresAt <= :until and (l.archiveReminderAt is null or l.expiresAt <= :now) order by l.id")
+    List<Lot> findDueForArchive(@Param("status") LotStatus status, @Param("until") java.time.Instant until, @Param("now") java.time.Instant now);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select l from Lot l where l.id = :id")
+    java.util.Optional<Lot> findForUpdate(@Param("id") long id);
+
     Page<Lot> findAllByStatus(LotStatus status, Pageable pageable);
+    java.util.Optional<Lot> findByUser_IdAndDraftKey(Long owner, String draftKey);
+    List<Lot> findByStatusAndUser_StatusNot(LotStatus status, UserStatus userStatus);
+    List<Lot> findByUser_IdAndStatus(Long userId, LotStatus status);
+    @Query("""
+            select l from Lot l join l.user u
+            where l.category.id = :categoryId and l.type = :type
+              and l.status in :statuses and u.status <> :frozenStatus
+              and l.updatedAt >= :cutoff and l.estimatedCost > 0
+              and l.estimatedCost <= :maximumCost
+              and l.id <> :excludedLot and u.id <> :excludedOwner
+            order by case when l.region = :region then 0 else 1 end, l.updatedAt desc, l.id desc
+            """)
+    List<Lot> findEstimateCandidates(@Param("categoryId") long categoryId, @Param("type") LotType type,
+            @Param("statuses") List<LotStatus> statuses, @Param("frozenStatus") UserStatus frozenStatus,
+            @Param("cutoff") java.time.Instant cutoff, @Param("maximumCost") BigDecimal maximumCost,
+            @Param("excludedLot") long excludedLot, @Param("excludedOwner") long excludedOwner,
+            @Param("region") String region, Pageable pageable);
 }

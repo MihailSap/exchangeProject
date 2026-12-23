@@ -15,7 +15,7 @@ import type { FormEvent } from "react";
 
 import { getLot } from "@/src/entities/lot";
 import { CatalogLotCard } from "@/src/entities/lot/ui";
-import { configuredOfferPath, createLocalOffer, createOffer, previewLot, previewPartner, serverOffers } from "@/src/entities/offer";
+import { configuredOfferPath, createOffer } from "@/src/entities/offer";
 import { readSession } from "@/src/entities/session";
 import { useOfferFeedback } from "@/src/features/offer-flow";
 import { ApiError } from "@/src/shared/api/client";
@@ -69,9 +69,7 @@ function Composer({ lotId, viewerId }: { lotId: number; viewerId: number }) {
     setBusy(true);
     try {
       const ids = selected.map(({ id }) => id);
-      const offer = serverOffers
-        ? await createOffer(lotId, ids, message.trim())
-        : await createLocalOffer(viewerId, target.owner.id, lotId, ids, message.trim());
+      const offer = await createOffer(lotId, ids, message.trim());
 
       if (readSession()?.user.id !== viewerId) return;
 
@@ -84,8 +82,8 @@ function Composer({ lotId, viewerId }: { lotId: number; viewerId: number }) {
     }
   }
 
-  const lot = serverOffers ? target && offerLotFromEntity(target) : previewLot(lotId, true);
-  const lots = selected.map((lot) => serverOffers ? offerLotFromEntity(lot) : previewLot(lot.id));
+  const lot = target && offerLotFromEntity(target);
+  const lots = selected.map((lot) => offerLotFromEntity(lot));
 
   return (
     <>
@@ -148,7 +146,7 @@ function Composer({ lotId, viewerId }: { lotId: number; viewerId: number }) {
             <h2>Вы получаете</h2>
             <p className={styles.caption}>Один лот в обмен на ваш набор</p>
             <CatalogLotCard item={lot} exchange eager href={`/lots/${lotId}`} />
-            <OfferPartner partner={serverOffers ? { name: target.owner.name, tone: "blue" } : previewPartner(target.owner.id)} href={`/users/${target.owner.id}`} />
+            <OfferPartner partner={{ name: target.owner.name, tone: "blue" }} href={`/users/${target.owner.id}`} />
             {lots.length > 0 && <ExchangePrice offered={lots} target={lot} />}
             <button type="submit" className={styles.primary} disabled={!lots.length || busy || Boolean(messageError)}>
               {busy ? "Отправляем…" : "Предложить"}

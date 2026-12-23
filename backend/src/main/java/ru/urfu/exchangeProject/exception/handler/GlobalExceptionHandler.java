@@ -7,7 +7,14 @@ import org.springframework.mail.MailException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -241,6 +248,36 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ExceptionResponse> handleAccessDeniedException(AccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ExceptionResponse(
                 new ExceptionErrorResponse(ErrorCode.ACCESS_DENIED, "Недостаточно прав для выполнения операции.", null)));
+    }
+
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class,
+            HandlerMethodValidationException.class, HttpMessageNotReadableException.class, ConstraintViolationException.class})
+    public ResponseEntity<ExceptionResponse> handleInvalidParameters(Exception ex) {
+        return ResponseEntity.badRequest().body(new ExceptionResponse(
+                new ExceptionErrorResponse(ErrorCode.BAD_REQUEST, "Некорректные параметры запроса", null)));
+    }
+
+    @ExceptionHandler({org.springframework.dao.PessimisticLockingFailureException.class, org.springframework.orm.ObjectOptimisticLockingFailureException.class, org.springframework.dao.DataIntegrityViolationException.class})
+    public ResponseEntity<ExceptionResponse> handleConcurrentChange(Exception ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ExceptionResponse(
+                new ExceptionErrorResponse(ErrorCode.LOT_CONFLICT, "Данные изменились. Обновите страницу и повторите действие.", null)));
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ExceptionResponse> handleRateLimit(RateLimitExceededException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(new ExceptionResponse(
+                new ExceptionErrorResponse(ErrorCode.BAD_REQUEST, ex.getMessage(), null)));
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ExceptionResponse> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex) {
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE).body(new ExceptionResponse(
+                new ExceptionErrorResponse(ErrorCode.BAD_REQUEST, "Неподдерживаемый формат запроса", null)));
+    }
+
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void handleDisconnectedClient(AsyncRequestNotUsableException ex) {
+        logger.debug("Client disconnected: {}", ex.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

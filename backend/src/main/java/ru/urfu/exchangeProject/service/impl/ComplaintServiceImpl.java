@@ -29,14 +29,19 @@ import java.util.List;
 public class ComplaintServiceImpl implements ComplaintService {
 
     private final ComplaintRepository complaintRepository;
+    private final ru.urfu.exchangeProject.repository.UserRepository userRepository;
+    private final ru.urfu.exchangeProject.service.FileService fileService;
     private final ComplaintAttachmentRepository complaintAttachmentRepository;
 
     @Autowired
     public ComplaintServiceImpl(
             ComplaintRepository complaintRepository,
-            ComplaintAttachmentRepository complaintAttachmentRepository
+            ComplaintAttachmentRepository complaintAttachmentRepository, ru.urfu.exchangeProject.repository.UserRepository userRepository,
+            ru.urfu.exchangeProject.service.FileService fileService
     ) {
         this.complaintRepository = complaintRepository;
+        this.userRepository = userRepository;
+        this.fileService = fileService;
         this.complaintAttachmentRepository = complaintAttachmentRepository;
     }
 
@@ -49,7 +54,7 @@ public class ComplaintServiceImpl implements ComplaintService {
 
     @Transactional(readOnly = true)
     @Override
-    public Page<Complaint> getAll(ComplaintStatus status, int page, int perPage) {
+    public Page<Complaint> getAll(ComplaintStatus status, ComplaintTargetType type, int page, int perPage) {
         Pageable pageable = PageRequest.of(
                 page - 1,
                 perPage,
@@ -58,6 +63,7 @@ public class ComplaintServiceImpl implements ComplaintService {
                         Sort.Order.desc("id")
                 )
         );
+        if (type != null) return status == null ? complaintRepository.findAllByTargetType(type, pageable) : complaintRepository.findAllByTargetTypeAndStatus(type, status, pageable);
         if (status == null) {
             return complaintRepository.findAll(pageable);
         }
@@ -78,6 +84,10 @@ public class ComplaintServiceImpl implements ComplaintService {
     @Transactional
     @Override
     public Complaint create(ComplaintCreateRequest request, User author, Lot lot, User targetUser, Message targetMessage){
+        userRepository.findForUpdate(author.getId()).orElseThrow(() -> new NotFoundException(ErrorCode.NOT_FOUND_EXCEPTION));
+        Long targetId = lot != null ? lot.getId() : targetUser != null ? targetUser.getId() : targetMessage.getId();
+        if (exists(author, request.reason(), request.customReason(), request.targetType(), targetId)) throw new BadRequestException();
+        if (countLast24Hours(author) >= 10) throw new ru.urfu.exchangeProject.exception.customEx.news.RateLimitExceededException("Можно подать не более 10 жалоб за сутки");
         Complaint complaint = new Complaint();
         complaint.setAuthor(author);
         ComplaintTargetType complaintTargetType = request.targetType();
@@ -89,7 +99,10 @@ public class ComplaintServiceImpl implements ComplaintService {
             complaint.setTargetUser(targetUser);
         }
         if(complaintTargetType == ComplaintTargetType.MESSAGE){
+            if (targetMessage.getSender().getId().equals(author.getId()) || (!targetMessage.getChat().getInitiator().getId().equals(author.getId())
+                    && !targetMessage.getChat().getRecipient().getId().equals(author.getId()))) throw new ru.urfu.exchangeProject.exception.globalEx.ForbiddenException(ErrorCode.ACCESS_DENIED);
             complaint.setTargetMessage(targetMessage);
+            complaint.setMessageSnapshot(targetMessage.getText());
         }
         ComplaintReason complaintReason = request.reason();
         complaint.setReason(complaintReason);
@@ -107,10 +120,7 @@ public class ComplaintServiceImpl implements ComplaintService {
         complaintRepository.save(complaint);
 
         List<String> attachmentUrls = request.attachmentUrls();
-        if(attachmentUrls != null && !attachmentUrls.isEmpty()){
-            List<ComplaintAttachment> attachments = createAttachments(attachmentUrls, complaint);
-            complaint.setAttachments(attachments);
-        }
+        if (attachmentUrls != null && !attachmentUrls.isEmpty()) throw new BadRequestException();
 
         return complaintRepository.save(complaint);
     }
@@ -127,6 +137,7 @@ public class ComplaintServiceImpl implements ComplaintService {
 
         complaint.setModerator(moderator);
         complaint.setModeratorComment(request.moderatorComment());
+        complaint.setAppliedActions(request.actions() == null ? "" : request.actions().stream().map(action -> action.type().name()).distinct().collect(java.util.stream.Collectors.joining(",")));
         complaint.setProcessedAt(Instant.now());
         return complaintRepository.save(complaint);
     }
@@ -203,15 +214,41 @@ public class ComplaintServiceImpl implements ComplaintService {
     }
 
     @Transactional
-    private List<ComplaintAttachment> createAttachments(List<String> attachmentUrls, Complaint complaint){
-        List<ComplaintAttachment> attachments = new ArrayList<>();
-        for(String attachmentUrl : attachmentUrls){
-            ComplaintAttachment complaintAttachment = new ComplaintAttachment();
-            complaintAttachment.setComplaint(complaint);
-            complaintAttachment.setUrl(attachmentUrl);
-            complaintAttachmentRepository.save(complaintAttachment);
-            attachments.add(complaintAttachment);
+    @Override
+    public Complaint getForUpdate(long id) {
+        return complaintRepository.findForUpdate(id).orElseThrow(() -> new NotFoundException(ErrorCode.NOT_FOUND_EXCEPTION));
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public java.util.Map<String, Long> counts(ComplaintStatus status) {
+        java.util.Map<String, Long> result = new java.util.LinkedHashMap<>();
+        for (ComplaintTargetType type : ComplaintTargetType.values()) {
+            result.put(type.name(), status == null ? complaintRepository.countByTargetType(type) : complaintRepository.countByTargetTypeAndStatus(type, status));
         }
-        return attachments;
+        return result;
+    }
+
+    @Transactional
+    @Override
+    public void attach(Complaint complaint, List<org.springframework.web.multipart.MultipartFile> files) {
+        if (files == null) return;
+        if (files.size() > 5) throw new BadRequestException();
+        for (org.springframework.web.multipart.MultipartFile file : files) {
+            ComplaintAttachment attachment = new ComplaintAttachment();
+            attachment.setComplaint(complaint);
+            attachment.setUrl(fileService.savePrivate(file));
+            complaintAttachmentRepository.save(attachment);
+            complaint.getAttachments().add(attachment);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public ComplaintAttachment getAttachment(long id, User viewer) {
+        ComplaintAttachment attachment = complaintAttachmentRepository.findById(id).orElseThrow(() -> new NotFoundException(ErrorCode.NOT_FOUND_EXCEPTION));
+        if (!attachment.getComplaint().getAuthor().getId().equals(viewer.getId()) && !(viewer.getRole() == ru.urfu.exchangeProject.model.user.Role.ADMIN && viewer.getStatus() != ru.urfu.exchangeProject.model.user.UserStatus.FROZEN))
+            throw new ru.urfu.exchangeProject.exception.globalEx.ForbiddenException(ErrorCode.ACCESS_DENIED);
+        return attachment;
     }
 }

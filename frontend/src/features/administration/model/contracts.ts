@@ -13,6 +13,7 @@ export type AdminUser = {
   status: "ACTIVE" | "FROZEN";
   emailConfirmed: boolean;
   createdAt: string;
+  frozenReason?: string;
 };
 export type UsersPage = {
   content: AdminUser[];
@@ -78,6 +79,7 @@ export function parseUsersPage(payload: unknown): UsersPage {
       role: item.role,
       status: item.status,
       emailConfirmed: item.email_confirmed,
+      frozenReason: typeof item.frozen_reason === "string" ? item.frozen_reason : undefined,
       createdAt: item.createdAt,
     };
   });
@@ -108,7 +110,7 @@ export function parseModerationPage(payload: unknown): ModerationPage {
     new Set(payload.data.map((lot) => lot.id)).size !== payload.data.length) return invalid();
 
   return {
-    content: payload.data.map((lot): Lot => ({ ...lot, source: "server" })),
+    content: payload.data.map((lot): Lot => ({ ...lot })),
     page: payload.meta.page - 1,
     totalPages: Math.ceil(payload.meta.total / payload.meta.per_page),
     totalElements: payload.meta.total,

@@ -4,7 +4,6 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 
 import { getProtectedImage } from "@/src/shared/api/files";
-import { getLocalImage, isLocalImage } from "@/src/shared/lib/local-images";
 
 export function AssetImage({
   src,
@@ -30,7 +29,7 @@ export function AssetImage({
 
     let active = true;
     let url = "";
-    (isLocalImage(src) ? getLocalImage(src) : getProtectedImage(src))
+    getProtectedImage(src)
       .then((blob) => {
         if (active) {
           url = URL.createObjectURL(blob);

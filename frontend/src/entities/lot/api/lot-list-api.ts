@@ -40,6 +40,7 @@ export function invalidateLotLists(): void {
 export function getLotList(
   { statuses, ...request }: LotListRequest,
   viewerId?: number,
+  recommendations = false,
 ): Promise<LotListPage> {
   if (request.is_mine !== undefined && viewerId === undefined)
     return Promise.reject(new ApiError("Войдите в аккаунт.", 401));
@@ -49,11 +50,11 @@ export function getLotList(
     if (value !== undefined && value !== "") params.set(key, String(value));
 
   params.set("status", statuses.join("|"));
-  const key = `${viewerId ?? "public"}:${params}`;
+  const key = `${viewerId ?? "public"}:${recommendations}:${params}`;
   const cached = cache.get(key);
   if (cached && cached.expires > Date.now()) return cached.promise;
 
-  const promise = apiRequest(`/lots?${params}`, {
+  const promise = apiRequest(`/lots${recommendations ? "/recommendations" : ""}?${params}`, {
     authenticated: viewerId !== undefined,
     cache: "no-store",
     fallbackMessage: "Не удалось загрузить лоты. Попробуйте ещё раз.",
@@ -78,8 +79,7 @@ export function getLotList(
     return {
       lots: payload.data.map((lot): Lot => ({
         ...lot,
-        source: "server",
-        photos: [...lot.photos].sort((a, b) => a.id - b.id),
+        photos: lot.photos,
       })),
       total: Number(payload.meta.total),
       ...(request.is_mine === true && isStatusCounts(statusCounts) ? { statusCounts } : {}),

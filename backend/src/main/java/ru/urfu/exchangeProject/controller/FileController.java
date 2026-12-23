@@ -23,10 +23,18 @@ import java.nio.file.Files;
 public class FileController {
 
     private final FileService fileService;
+    private final ru.urfu.exchangeProject.repository.LotPhotoDataRepository lotPhotos;
+    private final ru.urfu.exchangeProject.repository.OfferRepository offers;
+    private final ru.urfu.exchangeProject.repository.UserRepository users;
+    private final ru.urfu.exchangeProject.service.AuthService auth;
 
     @Autowired
-    public FileController(FileService fileService) {
+    public FileController(FileService fileService, ru.urfu.exchangeProject.repository.LotPhotoDataRepository lotPhotos, ru.urfu.exchangeProject.repository.OfferRepository offers, ru.urfu.exchangeProject.repository.UserRepository users, ru.urfu.exchangeProject.service.AuthService auth) {
         this.fileService = fileService;
+        this.lotPhotos = lotPhotos;
+        this.offers = offers;
+        this.users = users;
+        this.auth = auth;
     }
 
     @Operation(description = "Получение изображения")
@@ -34,6 +42,14 @@ public class FileController {
     public ResponseEntity<Resource> getImageFile(
             @PathVariable("imageFileTitle") String imageFileTitle
     ) throws Exception {
+        var photo = lotPhotos.findByName(imageFileTitle).orElse(null);
+        boolean publicPhoto = photo != null && (photo.getLot().getStatus() == ru.urfu.exchangeProject.model.lot.LotStatus.ACTIVE || photo.getLot().getStatus() == ru.urfu.exchangeProject.model.lot.LotStatus.ARCHIVED) && photo.getLot().getUser().getStatus() != ru.urfu.exchangeProject.model.user.UserStatus.FROZEN;
+        if (!publicPhoto && !users.existsByAvatarUrl(imageFileTitle)) {
+            var user = auth.getAuthenticatedUser();
+            boolean owner = photo != null && photo.getLot().getUser().getId().equals(user.getId());
+            boolean admin = user.getRole() == ru.urfu.exchangeProject.model.user.Role.ADMIN && user.getStatus() != ru.urfu.exchangeProject.model.user.UserStatus.FROZEN;
+            if (!owner && !admin && offers.countSnapshotPhotoForViewer(imageFileTitle, user.getId()) == 0) throw new ru.urfu.exchangeProject.exception.globalEx.ForbiddenException(ru.urfu.exchangeProject.dto.exceptions.ErrorCode.ACCESS_DENIED);
+        }
         Resource resource = fileService.getFileResource(imageFileTitle);
         String contentType = Files.probeContentType(resource.getFile().toPath());
         if (contentType == null) {

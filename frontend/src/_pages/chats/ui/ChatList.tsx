@@ -9,20 +9,18 @@ import { messagePreview, unreadCount } from "@/src/entities/chat";
 import { Avatar } from "@/src/shared/ui/avatar";
 import { Icon } from "@/src/shared/ui/icon";
 
-export function ChatList({ chats, selected, archived, search, unread, onSearch }: {
+export function ChatList({ chats, selected, archived, search, unread, onSearch, hasMore, onNext }: {
   chats: Chat[];
   selected?: string;
   archived: boolean;
   search: string;
   unread: number;
   onSearch: (value: string) => void;
+  hasMore?: boolean;
+  onNext?: () => void;
 }) {
   const query = search.trim().toLocaleLowerCase("ru-RU");
-  const visible = chats.filter((chat) => [
-    chat.partner.name, chat.lot.title,
-    ...chat.offer?.myLots.map((lot) => lot.title) ?? [],
-    ...chat.offer?.partnerLots.map((lot) => lot.title) ?? [],
-  ].some((value) => value.toLocaleLowerCase("ru-RU").includes(query)));
+  const visible = chats;
 
   return (
     <aside className={styles.sidebar} aria-label="Список переписок">
@@ -50,7 +48,7 @@ export function ChatList({ chats, selected, archived, search, unread, onSearch }
       {visible.length ? (
         <ul className={styles.chatList}>
           {visible.map((chat) => {
-            const last = chat.messages.at(-1);
+            const last = chat.lastMessage ?? chat.messages.at(-1);
             const titles = [...new Set([chat.lot, ...chat.offer?.partnerLots ?? [], ...chat.offer?.myLots ?? []].map((lot) => lot.title))].join(" · ");
             const count = unreadCount(chat);
 
@@ -80,6 +78,7 @@ export function ChatList({ chats, selected, archived, search, unread, onSearch }
       ) : (
         <p className={styles.listEmpty} role="status">{query ? "Ничего не найдено." : archived ? "В архиве пока нет чатов." : "Активных чатов пока нет."}</p>
       )}
+      {hasMore && <button className={styles.secondary} type="button" onClick={onNext}>Загрузить ещё</button>}
     </aside>
   );
 }

@@ -1,0 +1,7 @@
+databaseChangeLog:
+  - changeSet:
+      id: 031-system-messages
+      author: exchange
+      changes:
+        - sql:
+            sql: ALTER TABLE messages ADD COLUMN changed_lot_id BIGINT REFERENCES lots(id)

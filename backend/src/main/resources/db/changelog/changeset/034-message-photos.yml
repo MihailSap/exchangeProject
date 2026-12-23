@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - changeSet:
+      id: 034-message-photos
+      author: exchange
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE message_photos (message_id BIGINT NOT NULL REFERENCES messages(id) ON DELETE CASCADE, position INTEGER NOT NULL, file_name VARCHAR(255) NOT NULL, PRIMARY KEY(message_id, position));
+              CREATE INDEX idx_messages_chat_history ON messages(chat_id, id DESC);

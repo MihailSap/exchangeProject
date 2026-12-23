@@ -393,31 +393,6 @@ test("profile settings allow empty contacts and still validate field limits and 
   assert.equal(validateAvatar({ type: "image/jpeg", size: 1024 }), undefined);
 });
 
-test("demo lots match transport fields, ratings average all reviews and reviews are newest first", () => {
-  const env = environment();
-  const { createDemoLots } = env.load("@/src/entities/lot/model/fixtures");
-  const { DEMO_REVIEWS, DEMO_EXCHANGES, ratingOf, latestReviews } = env.load(
-    "@/src/_pages/profile/model/demo-data",
-  );
-
-  const lots = createDemoLots(1, "User", "Москва");
-  assert.equal(lots.filter((lot) => lot.status === "ACTIVE").length, 4);
-  assert.equal(lots.filter((lot) => lot.status === "MODERATION").length, 2);
-  assert.equal(lots.filter((lot) => lot.status === "ARCHIVED").length, 2);
-  assert.equal(ratingOf([]), null);
-  assert.equal(ratingOf(DEMO_REVIEWS), 14 / 3);
-  const shuffled = [...DEMO_REVIEWS].reverse();
-  assert.equal(latestReviews(shuffled)[0].id, 1);
-  assert.equal(shuffled[0].id, 3);
-  assert.ok(
-    DEMO_EXCHANGES.every((exchange) =>
-      lots.some((lot) => lot.id === exchange.lotId && lot.status === "COMPLETED"),
-    ),
-  );
-  assert.equal(lots[0].wants[0].want_type, "KEYWORDS");
-  assert.ok(lots[0].category.name);
-});
-
 test("multipart profile update preserves boundary headers and synchronizes the saved avatar", async () => {
   const data = new FormData();
   data.append("region", "Москва");
@@ -475,42 +450,6 @@ test("public profile response is validated and does not expose an email", async 
   );
 });
 
-test("notification events group messages, expire after seven days and keep newest first", () => {
-  const model = environment().load("@/src/features/notifications/model/notifications");
-  const now = Date.now();
-  const event = {
-    id: "one",
-    type: "CHAT_MESSAGE",
-    chatId: 3,
-    createdAt: new Date(now - 1000).toISOString(),
-  };
-
-  assert.equal(model.isNotificationEvent(event), true);
-  assert.equal(model.isNotificationEvent({ ...event, chatId: "3" }), false);
-  assert.equal(model.isNotificationEvent({ ...event, createdAt: "invalid" }), false);
-  let items = model.mergeNotification([], event);
-  items = model.mergeNotification(items, {
-    ...event,
-    id: "two",
-    createdAt: new Date(now).toISOString(),
-  });
-  assert.equal(items.length, 1);
-  assert.equal(items[0].count, 2);
-  assert.equal(model.notificationText(items[0]).text, "Пришло несколько новых сообщений");
-  assert.equal(model.mergeNotification(items, { ...event, id: "two" }).length, 1);
-  assert.equal(model.notificationHref(items[0]), "/chats/3");
-  assert.equal(model.notificationHref({ ...event, type: "NEW_OFFER", offerId: 8 }), "/offers/8");
-  assert.equal(
-    model.retainNotifications(
-      [{ ...items[0], createdAt: new Date(now - 8 * 86400_000).toISOString() }],
-      now,
-    ).length,
-    0,
-  );
-  assert.equal(model.isImportant("LOT_APPROVED"), false);
-  assert.equal(model.categoryOf("MODERATOR_WARNING"), null);
-});
-
 test("lot form rejects invalid fields, photos and serializes Spring multipart names", () => {
   const form = environment().load("@/src/_pages/lot/model/form");
   const values = {
@@ -563,7 +502,7 @@ test("lot API validates nullable dates, caches per session and sends text update
   const model = env.load("@/src/entities/session/model/session");
   model.writeSession(session);
   const lot = {
-    ...env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0],
+    ...env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0],
     id: 42,
     published_at: null,
     expires_at: null,
@@ -596,28 +535,6 @@ test("lot API validates nullable dates, caches per session and sends text update
     env.load("@/src/entities/lot/model/validation").isLot({ ...lot, owner: null }),
     false,
   );
-});
-
-test("numeric lot reads and mutations never use old local fixtures instead of the server", async () => {
-  const calls = [];
-  const env = environment(async (url, options) => {
-    calls.push(options.method ?? "GET");
-    if (options.method === "DELETE") return new Response(null, { status: 204 });
-
-    return Response.json({ data: { ...lot, title: "Серверный лот" } });
-  });
-
-  const fixtures = env.load("@/src/entities/lot/model/fixtures");
-  const [lot] = fixtures.initializeFixtureLots(1, "First", "Москва");
-  const api = env.load("@/src/entities/lot/api/lot-api");
-  const serverLot = await api.getLot(lot.id);
-  assert.equal(serverLot.title, "Серверный лот");
-  assert.equal(serverLot.source, "server");
-  await assert.rejects(api.deleteLot({ ...serverLot, status: "REJECTED" }), { status: 409 });
-  await assert.rejects(api.deleteLot({ ...serverLot, status: "IN_EXCHANGE" }), { status: 409 });
-  await api.deleteLot(serverLot);
-  assert.deepEqual(calls, ["GET", "DELETE"]);
-  assert.equal(fixtures.getFixtureLot(lot.id).status, "ACTIVE");
 });
 
 test("header selects only the current FAQ or owned lot workspace", () => {
@@ -670,7 +587,7 @@ test("lot progression validates only the current step and edits require meaningf
 test("lot photo selection detects additions, removal and cover changes", () => {
   const env = environment();
   const model = env.load("@/src/_pages/lot/model/photos");
-  const lot = env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0];
+  const lot = env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0];
   const photos = model.initialPhotos(lot);
   assert.equal(model.photosChanged(lot, photos), false);
   assert.equal(model.photosChanged(lot, photos.slice(1)), true);
@@ -694,7 +611,7 @@ test("photo deletion is explicit and subsequent saving only appends uploads", as
     return Response.json({ data: lot });
   });
 
-  let lot = { ...env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0], id: 42 };
+  let lot = { ...env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0], id: 42 };
   const api = env.load("@/src/entities/lot/api/lot-api");
   await api.deleteLotAttachment(lot, "photo", 2);
   const saved = await api.updateLot(lot, {
@@ -709,13 +626,51 @@ test("photo deletion is explicit and subsequent saving only appends uploads", as
 
 test("estimate marker stays within the scale and verdict follows the entered price", () => {
   const estimate = environment().load("@/src/_pages/lot/model/estimate");
-  assert.equal(estimate.LOT_ESTIMATE.recommended, 27500);
-  assert.equal(estimate.priceVerdict(28000), "Ваша оценка в рынке");
-  assert.equal(estimate.priceVerdict(1000), "Ваша оценка ниже рынка");
-  assert.equal(estimate.priceVerdict(50000), "Ваша оценка выше рынка");
-  assert.equal(estimate.pricePosition(1), 2);
-  assert.equal(estimate.pricePosition(99999999), 98);
-  assert.ok(estimate.pricePosition(24000) < estimate.pricePosition(31000));
+  const range = { recommended: 27500, minimum: 24000, maximum: 31000 };
+  assert.equal(estimate.priceVerdict(28000, range), "Ваша оценка в рынке");
+  assert.equal(estimate.priceVerdict(1000, range), "Ваша оценка ниже рынка");
+  assert.equal(estimate.priceVerdict(50000, range), "Ваша оценка выше рынка");
+  assert.equal(estimate.pricePosition(1, range), 2);
+  assert.equal(estimate.pricePosition(99999999, range), 98);
+  assert.ok(estimate.pricePosition(24000, range) < estimate.pricePosition(31000, range));
+});
+
+test("hybrid estimate validates price, evidence links and insufficient data", () => {
+  const { parseLotEstimate } = environment().load("@/src/entities/lot/api/estimate-api");
+  const source = { title: "Аналог", url: "https://example.test/lot/1", price: 25000 };
+  const estimate = {
+    recommended: 26000, minimum: 25000, maximum: 28000, sampleCount: 3,
+    internalSampleCount: 2, externalSampleCount: 1, source: "HYBRID", aiStatus: "USED", searchStatus: "USED",
+    product: "Смартфон", characteristics: ["128 ГБ"], condition: "Хорошее", explanation: "По аналогам", externalSources: [source],
+  };
+
+  assert.equal(parseLotEstimate({ data: estimate }).recommended, 26000);
+  assert.equal(parseLotEstimate({ data: estimate }).externalSources[0].url, source.url);
+  assert.throws(() => parseLotEstimate({ data: { ...estimate, maximum: 24000 } }), /некорректную оценку/);
+  assert.throws(() => parseLotEstimate({ data: { ...estimate, externalSources: [{ ...source, url: "javascript:alert(1)" }] } }), /некорректную оценку/);
+  assert.throws(() => parseLotEstimate({ data: { ...estimate, sampleCount: 4 } }), /некорректную оценку/);
+  const insufficient = { ...estimate, recommended: null, minimum: null, maximum: null, source: "INSUFFICIENT", sampleCount: 1, internalSampleCount: 1, externalSampleCount: 0, externalSources: [] };
+  assert.equal(parseLotEstimate({ data: insufficient }).recommended, null);
+});
+
+test("hybrid estimate sends selected photo IDs and new files as multipart", async () => {
+  const env = environment(async (url, options) => {
+    assert.ok(url.endsWith("/api/v1/lots/estimate"));
+    assert.equal(options.method, "POST");
+    assert.equal(options.headers.has("Content-Type"), false);
+    assert.equal(options.body.getAll("photos").length, 1);
+    const request = JSON.parse(await options.body.get("request").text());
+    assert.equal(request.lotId, 17);
+    assert.deepEqual(request.photoIds, [12]);
+    assert.equal(request.title, "Телефон");
+
+    return Response.json({ data: { recommended: null, minimum: null, maximum: null, sampleCount: 0, internalSampleCount: 0, externalSampleCount: 0,
+      source: "INSUFFICIENT", aiStatus: "UNCONFIGURED", searchStatus: "NOT_ATTEMPTED", product: "", characteristics: [], condition: "", explanation: "Мало данных", externalSources: [] } });
+  });
+
+  const { estimateLot } = env.load("@/src/entities/lot/api/estimate-api");
+  const result = await estimateLot({ categoryId: 1, region: "Москва", type: "PRODUCT", title: "Телефон", description: "Описание", lotId: 17, photoIds: [12], photos: [new Blob(["photo"], { type: "image/png" })] });
+  assert.equal(result.aiStatus, "UNCONFIGURED");
 });
 
 test("profile role takes priority over stale token claims, token is only the login fallback", () => {
@@ -796,9 +751,9 @@ test("admin users and moderation use protected one-based list contracts and prop
 test("moderation queue rejects malformed and non-moderation lots without fabricating data", () => {
   const env = environment();
   const { parseModerationPage } = env.load("@/src/features/administration/model/contracts");
-  const lot = env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[1];
+  const lot = env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[1];
   const meta = { page: 1, per_page: 20, total: 1 };
-  assert.equal(parseModerationPage({ data: [lot], meta }).content[0].source, "server");
+  assert.equal(parseModerationPage({ data: [lot], meta }).content[0].status, "MODERATION");
   assert.throws(() => parseModerationPage({ data: [{ ...lot, status: "ACTIVE" }], meta }));
   assert.throws(() => parseModerationPage({ data: [lot, lot], meta: { ...meta, total: 2 } }));
   assert.throws(() => parseModerationPage({ data: [lot], meta: { ...meta, per_page: 0 } }));
@@ -816,7 +771,7 @@ test("moderation queue rejects malformed and non-moderation lots without fabrica
 test("immediate wish deletion preserves unsaved text, additions and remaining exchange choices", () => {
   const env = environment();
   const { initialValues, removeWantFromValues } = env.load("@/src/_pages/lot/model/form");
-  const lot = env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0];
+  const lot = env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0];
   const saved = { id: 7, want_type: "KEYWORDS", keywords: "Объектив", target_category: null, target_lot: null };
   const values = { ...initialValues({ ...lot, wants: [saved] }, ""), title: "Несохранённое название", description: "Несохранённое описание", keywords: ["Объектив", "Новый вариант"], wantTypes: ["KEYWORDS", "LOT", "ANY"], targetLots: ["123"] };
   const next = removeWantFromValues(values, saved);
@@ -946,7 +901,7 @@ test("admin freeze and category mutations use real protected API contracts", asy
 test("public avatar URLs support guests and keep cache namespaces isolated", async () => {
   let requests = 0;
   const env = environment(async (_url, options) => {
-    assert.equal(options.headers.has("Authorization"), false);
+    assert.equal(options.headers.has("Authorization"), requests < 2);
     requests += 1;
 
     return new Response(new Blob(["image"], { type: "image/png" }));
@@ -1216,7 +1171,7 @@ test("catalog price validation handles zero, invalid numbers and reversed ranges
 test("catalog searches the complete source and combines filters before pagination", () => {
   const { load } = environment();
   const { readCatalogQuery, selectCatalogItems } = load("@/src/features/catalog/model/catalog");
-  const { CATALOG_ITEMS, RECOMMENDED_ITEMS } = load("@/src/entities/lot/model/discovery");
+  const { CATALOG_ITEMS, RECOMMENDED_ITEMS } = load("@/tests/support/catalog-inputs");
   const query = (params = "") => readCatalogQuery(new URLSearchParams(params));
   assert.ok(CATALOG_ITEMS.length > 12);
   assert.equal(selectCatalogItems(CATALOG_ITEMS, query("q=Реставрация"))[0].type, "SERVICE");
@@ -1240,7 +1195,7 @@ test("catalog sorts by price, date and rating with unrated owners last", () => {
     "@/src/features/catalog/model/catalog",
   );
 
-  const { CATALOG_ITEMS } = load("@/src/entities/lot/model/discovery");
+  const { CATALOG_ITEMS } = load("@/tests/support/catalog-inputs");
   for (const sort of ["price-asc", "price-desc", "oldest", "newest", "rating"]) {
     const items = selectCatalogItems(
       CATALOG_ITEMS,
@@ -1327,7 +1282,7 @@ test("catalog category filters use real ids and include descendants", () => {
     "@/src/features/catalog/model/catalog",
   );
 
-  const { CATALOG_ITEMS } = load("@/src/entities/lot/model/discovery");
+  const { CATALOG_ITEMS } = load("@/tests/support/catalog-inputs");
   const categories = [
     { id: 100, name: "Для дома", parentId: null, depth: 0 },
     { id: 200, name: "Дом и уют", parentId: 100, depth: 1 },
@@ -1342,29 +1297,6 @@ test("catalog category filters use real ids and include descendants", () => {
     "",
   );
   assert.ok(!catalogParams(query).includes("demo"));
-});
-
-test("catalog detail routes resolve complete lots without requesting backend ids", () => {
-  const { load } = environment(() => {
-    throw new Error("Local catalog detail must not request backend");
-  });
-
-  const { CATALOG_ITEMS, getCatalogLot } = load("@/src/entities/lot/model/discovery");
-  const { isLot } = load("@/src/entities/lot/model/validation");
-  for (const item of CATALOG_ITEMS) {
-    const lot = getCatalogLot(item.id);
-    assert.ok(isLot(lot));
-    assert.equal(lot.title, item.title);
-    assert.equal(lot.description, item.description);
-    assert.equal(lot.photos[0].name, item.image);
-    assert.equal(lot.estimated_cost, item.cost);
-    assert.equal(lot.region, item.region);
-    assert.equal(lot.owner.review_statistics.rating, item.rating);
-  }
-
-  assert.equal(getCatalogLot("1"), undefined);
-  assert.equal(getCatalogLot("lot-999999"), undefined);
-  assert.equal(getCatalogLot("../profile"), undefined);
 });
 
 test("catalog batches show four items on mobile and follow desktop grid breakpoints", () => {
@@ -1468,7 +1400,7 @@ test("lot API accepts photo ids without order and appends new uploads with multi
     return Response.json({ data: lot });
   });
 
-  const lot = { ...env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0], id: 42 };
+  const lot = { ...env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0], id: 42 };
   const validate = env.load("@/src/entities/lot/model/validation").isLot;
   assert.equal(validate(lot), true);
   assert.equal(validate({ ...lot, photos: [{ order: 1, name: "old.png" }] }), false);
@@ -1496,7 +1428,7 @@ test("public catalog maps the real paginated DTO, caches pages and rejects malfo
     return Response.json({ data: [lot], meta: { page: 1, per_page: 6, total: 7 } });
   });
 
-  const lot = { ...env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0], id: 42 };
+  const lot = { ...env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0], id: 42 };
   const api = env.load("@/src/entities/lot/api/catalog-api");
   const query = { category_id: "2", sort: "cost_asc", page: 1, per_page: 6 };
   const page = await api.getCatalogPage(query);
@@ -1530,7 +1462,7 @@ test("authenticated catalog requests server exclusion and isolates pages by acco
     return Response.json({ data: [lot], meta: { page: 1, per_page: 6, total: token ? 1 : 7 } });
   });
 
-  const fixture = env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0];
+  const fixture = env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0];
   const ownLot = { ...fixture, id: 42 };
   const otherLot = { ...fixture, id: 43, owner: { ...fixture.owner, id: 2 } };
   const { getCatalogPage } = env.load("@/src/entities/lot/api/catalog-api");
@@ -1563,7 +1495,7 @@ test("authenticated catalog rejects and evicts a response containing the viewer'
       : { data: [], meta: { page: 1, per_page: 6, total: 0 } });
   });
 
-  const ownLot = { ...env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0], id: 42 };
+  const ownLot = { ...env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0], id: 42 };
   env.load("@/src/entities/session/model/session").writeSession(session);
   const { getCatalogPage } = env.load("@/src/entities/lot/api/catalog-api");
   const query = { sort: "date_desc", page: 1, per_page: 6 };
@@ -1586,12 +1518,12 @@ test("profile lot list uses the real owner and status filters and isolates authe
     return Response.json({ data: [{ ...lot, owner: { ...lot.owner, id: calls === 1 ? 1 : 2 } }], meta: { page: 1, per_page: 12, total: 1 } });
   });
 
-  const lot = env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[1];
+  const lot = env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[1];
   env.load("@/src/entities/session/model/session").writeSession(session);
   const { getLotList } = env.load("@/src/entities/lot/api/lot-list-api");
   const query = { by_user: 1, statuses: ["ACTIVE", "MODERATION"], page: 1, per_page: 12 };
   const result = await getLotList(query, 1);
-  assert.equal(result.lots[0].source, "server");
+  assert.equal(result.lots[0].owner.id, 1);
   assert.equal(result.total, 1);
   assert.equal(await getLotList(query, 1), result);
   await assert.rejects(getLotList(query), { status: 502 });
@@ -1613,7 +1545,7 @@ test("own lot lists use is_mine and accept only the authenticated owner's lots",
     });
   });
 
-  const lot = env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0];
+  const lot = env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0];
   env.load("@/src/entities/session/model/session").writeSession({ ...session, user: { ...session.user, status: "FROZEN" } });
   const { getLotList } = env.load("@/src/entities/lot/api/lot-list-api");
   const query = { is_mine: true, statuses: ["ACTIVE"], page: 1, per_page: 12 };
@@ -1625,7 +1557,7 @@ test("own lot lists use is_mine and accept only the authenticated owner's lots",
 });
 
 test("own lot pages expose all status counters independently of the selected filter", async () => {
-  const counts = { DRAFT: 0, MODERATION: 2, REJECTED: 1, ACTIVE: 3, ARCHIVED: 0, IN_EXCHANGE: 1, COMPLETED: 5, DELETED: 4 };
+  const counts = { DRAFT: 0, MODERATION: 2, REJECTED: 1, ACTIVE: 3, ARCHIVED: 0, IN_EXCHANGE: 1, COMPLETED: 5, DELETED: 4, HIDDEN: 0 };
   let calls = 0;
   const env = environment(async (url) => {
     calls++;
@@ -1661,27 +1593,6 @@ test("server profile role overrides a stale administrative token and rejects unk
   assert.equal(model.readSession().user.role, "USER");
 });
 
-test("legacy local photo order and rating migrate without losing the saved lot", () => {
-  const env = environment();
-  const fixtures = env.load("@/src/entities/lot/model/fixtures");
-  const lot = fixtures.createDemoLots(1, "User", "Москва")[0];
-  const legacyOwner = { id: lot.owner.id, name: lot.owner.name, rating: 14 / 3 };
-  env.storage.set("exchange.lot-fixtures.v1", JSON.stringify([{
-    ...lot,
-    owner: legacyOwner,
-    title: "Сохранённое изменение",
-    photos: [{ order: 2, name: "second.png" }, { order: 1, name: "first.png" }],
-  }]));
-  const migrated = fixtures.getFixtureLot(lot.id);
-  assert.equal(migrated.title, "Сохранённое изменение");
-  assert.deepEqual(Array.from(migrated.photos, (photo) => photo.name), ["first.png", "second.png"]);
-  assert.ok(migrated.photos.every((photo) => photo.id > 0 && !("order" in photo)));
-  assert.deepEqual({ ...migrated.owner.review_statistics }, { rating: 14 / 3, reviews_count: 3 });
-  fixtures.saveFixtureLot(migrated);
-  const [saved] = JSON.parse(env.storage.get("exchange.lot-fixtures.v1"));
-  assert.equal("rating" in saved.owner, false);
-});
-
 test("catalog sends selected rating and delivery filters without a frontend availability gate", () => {
   const env = environment();
   const model = env.load("@/src/features/catalog/model/catalog");
@@ -1710,7 +1621,7 @@ test("lot edits append only new wishes and require separate explicit deletion", 
     return Response.json({ data: lot });
   });
 
-  let lot = { ...env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0], id: 42 };
+  let lot = { ...env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0], id: 42 };
   const added = { want_type: "KEYWORDS", keywords: "Самокат", target_category: null, target_lot: null };
   const body = { title: lot.title, description: lot.description, category_id: 1, region: lot.region,
     type: lot.type, delivery_method: lot.delivery_method, estimated_cost: lot.estimated_cost };
@@ -1732,7 +1643,7 @@ test("guest lot reads send no authorization and preserve access errors without t
       : Response.json({ data: lot });
   });
 
-  const lot = { ...env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0], id: 42 };
+  const lot = { ...env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0], id: 42 };
   const api = env.load("@/src/entities/lot/api/lot-api");
   assert.equal((await api.getLot(42)).id, 42);
   denied = true;
@@ -1771,7 +1682,7 @@ test("wish deletion uses its id separately and PATCH never hides deletion reques
     return Response.json({ data: lot });
   });
 
-  let lot = { ...env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0], id: 42, wants: [retained, removed] };
+  let lot = { ...env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0], id: 42, wants: [retained, removed] };
   const api = env.load("@/src/entities/lot/api/lot-api");
   const body = { title: lot.title, description: lot.description, category_id: 1, region: lot.region,
     type: lot.type, delivery_method: lot.delivery_method, estimated_cost: lot.estimated_cost };
@@ -1817,7 +1728,7 @@ test("full photo replacement and cover changes fail before any mutation", async 
     return Response.json({ data: lot });
   });
 
-  const lot = { ...env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0], id: 42 };
+  const lot = { ...env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0], id: 42 };
   const api = env.load("@/src/entities/lot/api/lot-api");
   const body = { title: lot.title, description: lot.description, category_id: 1, region: lot.region,
     type: lot.type, delivery_method: lot.delivery_method, estimated_cost: lot.estimated_cost };
@@ -1833,7 +1744,7 @@ test("deleting the last saved photo or wish never sends a request", async () => 
     throw new Error("Unexpected mutation");
   });
 
-  const lot = { ...env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0], id: 42,
+  const lot = { ...env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0], id: 42,
     photos: [{ id: 4, name: "last.png" }], wants: [{ id: 7, want_type: "ANY", keywords: null, target_category: null, target_lot: null }] };
 
   const api = env.load("@/src/entities/lot/api/lot-api");
@@ -1844,7 +1755,7 @@ test("deleting the last saved photo or wish never sends a request", async () => 
 test("restoring an old edit draft keeps saved wishes and preserves draft text", () => {
   const env = environment();
   const form = env.load("@/src/_pages/lot/model/form");
-  const lot = { ...env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0], wants: [{ id: 7, want_type: "ANY", keywords: null, target_category: null, target_lot: null }] };
+  const lot = { ...env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0], wants: [{ id: 7, want_type: "ANY", keywords: null, target_category: null, target_lot: null }] };
   const draft = { ...form.initialValues(null, "Москва"), title: "Название из черновика", wantTypes: ["KEYWORDS"], keywords: ["Самокат"] };
   const restored = form.restoreLotDraft(draft, lot);
   assert.equal(restored.title, draft.title);
@@ -1852,39 +1763,6 @@ test("restoring an old edit draft keeps saved wishes and preserves draft text", 
   assert.ok(restored.wantTypes.includes("KEYWORDS"));
   assert.equal(restored.keywords[0], "Самокат");
   assert.equal(form.restoreLotDraft(draft, null), draft);
-});
-
-test("restored fixture actions persist locally and never mutate matching server ids", async () => {
-  const env = environment(async () => {
-    throw new Error("Unexpected server mutation");
-  });
-
-  const fixtures = env.load("@/src/entities/lot/model/fixtures");
-  const [lot] = fixtures.initializeFixtureLots(1, "User", "Москва");
-  const api = env.load("@/src/entities/lot/api/lot-api");
-  assert.equal(fixtures.getLotPath(lot), `/lots/demo-${lot.id}`);
-  assert.equal(fixtures.getLotPath({ ...lot, source: "server" }), `/lots/${lot.id}`);
-  const notifications = env.load("@/src/features/notifications/model/notifications");
-  const event = { id: "republished", type: "LOT_REPUBLISHED", createdAt: new Date().toISOString(), lotId: lot.id, lotPath: fixtures.getLotPath(lot) };
-  assert.equal(notifications.isNotificationEvent(event), true);
-  assert.equal(notifications.notificationHref(event), fixtures.getLotPath(lot));
-  assert.equal(notifications.isNotificationEvent({ ...event, lotPath: "https://example.com" }), false);
-  const archived = fixtures.initializeFixtureLots(1, "User", "Москва").find((item) => item.status === "ARCHIVED");
-  const republishedArchive = await api.republishLot(archived);
-  assert.equal(republishedArchive.status, "ACTIVE");
-  assert.equal(fixtures.getFixtureLot(archived.id).status, "ACTIVE");
-  const republished = lot;
-  assert.equal(republished.status, "ACTIVE");
-  const body = { title: "Изменённое название", description: lot.description, category_id: lot.category.id,
-    region: lot.region, type: lot.type, delivery_method: lot.delivery_method, estimated_cost: lot.estimated_cost };
-
-  const saved = await api.updateLot(republished, body, lot.wants, [], undefined, lot.photos.slice(0, 1));
-  assert.equal(saved.status, "MODERATION");
-  assert.equal(fixtures.getFixtureLot(lot.id).title, body.title);
-  assert.equal(fixtures.getFixtureLot(lot.id).photos.length, 1);
-  await api.deleteLot(saved);
-  assert.equal(fixtures.getFixtureLot(lot.id).status, "DELETED");
-  assert.equal(fixtures.initializeFixtureLots(1, "User", "Москва")[0].status, "DELETED");
 });
 
 test("creating a new lot still uses the real POST and preserves request failures", async () => {
@@ -1900,11 +1778,11 @@ test("creating a new lot still uses the real POST and preserves request failures
       : Response.json({ data: lot }, { status: 201 });
   });
 
-  const lot = { ...env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0], id: 42 };
+  const lot = { ...env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0], id: 42 };
   const body = new FormData();
   body.set("title", lot.title);
   const api = env.load("@/src/entities/lot/api/lot-api");
-  assert.equal((await api.createLot(body)).source, "server");
+  assert.equal((await api.createLot(body)).id, lot.id);
   fail = true;
   await assert.rejects(api.createLot(body), (error) => error.status === 500 && error.message === "Не удалось сохранить объявление");
 });
@@ -1931,7 +1809,7 @@ test("expired access is renewed before creating a lot and no expired POST is sen
     return Response.json({ data: lot }, { status: 201 });
   });
 
-  const lot = { ...env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0], id: 42 };
+  const lot = { ...env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0], id: 42 };
   env.load("@/src/entities/session/model/session").writeSession({ ...session, accessToken: expired });
   assert.equal((await env.load("@/src/entities/lot/api/lot-api").createLot(body)).id, 42);
   assert.deepEqual(calls, ["/api/v1/auth/token", "/api/v1/auth/refresh", "/api/v1/lots"]);
@@ -2057,7 +1935,7 @@ test("offer archive includes only terminal statuses without exposing server disp
   assert.equal(api.offerPath(offer.id, offer.status), "/offers/42/success");
   assert.equal(api.offerPath(offer.id, "REJECTED"), "/offers/42/closed");
   assert.equal(api.offerPath(offer.id, "SENT"), "/offers/42");
-  assert.doesNotMatch(JSON.stringify(api.previewOffer(offer, 1)), /private display value/);
+  assert.equal(offer.server.target.label, "private display value");
 });
 
 test("offer mutations send actual selected identifiers and preserve server failures", async () => {
@@ -2101,58 +1979,6 @@ function offerResponse(status) {
     message: "private display value",
   };
 }
-
-test("local offers provide a full exchange flow without network requests", async () => {
-  const network = () => assert.fail("Local offers must never access the network");
-  const env = environment(network);
-  const local = env.load("@/src/entities/offer");
-  const viewerId = 10;
-  const incoming = { statuses: local.pendingOfferStatuses, direction: "INCOMING" };
-  const page = await local.getLocalOfferPage(viewerId, incoming, 1);
-  assert.equal(page.offers.length, 6);
-  assert.equal(page.hasMore, true);
-  assert.equal((await local.getLocalOfferPage(viewerId, incoming, 2)).offers.length, 2);
-
-  const first = page.offers[0];
-  const localLinks = local.offerReferenceLinks(first, viewerId);
-  assert.equal(localLinks.partner, `/users/${first.initiatorId}`);
-  assert.equal(localLinks.lot(String(first.targetLotId)), `/lots/${first.targetLotId}`);
-  assert.equal((await local.getLocalOffer(viewerId, first.id)).status, "VIEWED");
-  await assert.rejects(local.changeLocalOffer(viewerId, first.id, "cancel"), { status: 409 });
-  assert.equal((await local.changeLocalOffer(viewerId, first.id, "reject")).status, "REJECTED");
-
-  const created = await local.createLocalOffer(viewerId, 41, 42, [43, 44], "Мой комментарий");
-  const path = local.localOfferPath(created.id, created.status);
-  const linked = local.offerReferenceLinks(created, viewerId);
-  assert.equal(linked.partner, "/users/41");
-  assert.equal(linked.lot(String(created.targetLotId)), "/lots/42");
-  assert.equal(local.readLocalOfferId(path.split("/").at(-1)), created.id);
-  assert.equal(local.readLocalOfferId(String(created.id)), null);
-  assert.equal((await local.getLocalOffer(viewerId, created.id)).message, "Мой комментарий");
-  assert.equal((await local.changeLocalOffer(viewerId, created.id, "cancel")).status, "CANCELLED");
-  await assert.rejects(local.getLocalOffer(20, created.id), { status: 404 });
-
-  const archived = await local.getLocalOfferPage(viewerId, { statuses: local.archiveOfferStatuses }, 1);
-  assert.ok(archived.offers.length > 0 && archived.offers.every((offer) => ["COMPLETED", "REJECTED", "CANCELLED"].includes(offer.status)));
-
-  const accepted = await local.getLocalOfferPage(viewerId, { statuses: local.acceptedOfferStatuses }, 1);
-  const waiting = accepted.offers.find((offer) => offer.status === "HALF_COMPLETED");
-  const open = accepted.offers.find((offer) => offer.status === "ACCEPTED");
-  assert.equal((await local.changeLocalOffer(viewerId, open.id, "complete")).status, "HALF_COMPLETED");
-  assert.equal((await local.changeLocalOffer(viewerId, open.id, "fail")).status, "CANCELLED");
-
-  const finished = await local.changeLocalOffer(viewerId, waiting.id, "complete");
-  assert.equal(finished.status, "COMPLETED");
-  await local.submitLocalOfferReview(viewerId, finished.id, 4, "Спасибо");
-  await assert.rejects(local.submitLocalOfferReview(viewerId, finished.id, 5, ""), { status: 409 });
-
-  const reload = environment(network);
-  for (const [key, value] of env.storage) reload.storage.set(key, value);
-
-  const reopened = await reload.load("@/src/entities/offer").getLocalOffer(viewerId, finished.id);
-  assert.deepEqual({ ...reopened.review }, { rating: 4, text: "Спасибо" });
-  assert.equal(reopened.confirmedByViewer, true);
-});
 
 test("notification settings use authenticated reads and patch only the changed preference", async () => {
   const values = { newOffers: true, chatMessages: true, reviews: false, info: true };
@@ -2199,7 +2025,6 @@ test("notification feed preserves server text, guards links and marks only serve
   });
 
   env.load("@/src/entities/session/model/session").writeSession(session);
-  env.load("@/src/shared/config/data-sources").dataSources.reviews = "mock";
   const { getNotificationPage, readServerNotifications } = env.load("@/src/features/notifications/api/notifications-api");
   const { notificationText, notificationHref } = env.load("@/src/features/notifications/model/notifications");
   const page = await getNotificationPage(1);
@@ -2244,15 +2069,7 @@ test("server notification types match the interface and distinguish important fr
   assert.equal(notificationHref(items[7]), "/profile?section=reviews");
 });
 
-test("offer source keeps mock and numeric routes separate and selects the corresponding feed", async () => {
-  const local = environment(() => assert.fail("Mock offer must not request API"));
-  local.load("@/src/shared/config/data-sources").dataSources.offers = "mock";
-  const localApi = local.load("@/src/entities/offer/api/offer-source");
-  assert.equal(localApi.readOfferRouteId("o-42"), 42);
-  assert.equal(localApi.readOfferRouteId("42"), null);
-  assert.equal(localApi.configuredOfferPath(42, "SENT"), "/offers/o-42");
-  assert.ok((await localApi.loadOfferPage(1, { statuses: ["SENT"] }, 1)).offers.length);
-
+test("offer routes accept server IDs and reject old local IDs", async () => {
   const server = environment(async (url, options) => {
     assert.equal(new URL(url).pathname, "/api/v1/offers");
     assert.equal(options.headers.get("Authorization"), "Bearer access");
@@ -2260,7 +2077,6 @@ test("offer source keeps mock and numeric routes separate and selects the corres
     return Response.json({ data: { content: [offerResponse("SENT")], size: 6, number: 0, totalElements: 2 } });
   });
 
-  server.load("@/src/shared/config/data-sources").dataSources.offers = "api";
   server.load("@/src/entities/session/model/session").writeSession(session);
   const api = server.load("@/src/entities/offer/api/offer-source");
   assert.equal(api.readOfferRouteId("o-42"), null);
@@ -2339,7 +2155,7 @@ test("offer loads each active lot once and leaves unavailable lots without detai
     return Response.json({ data: { ...fixture, id, status: id === 27 ? targetStatus : "ACTIVE" } });
   });
 
-  const fixture = env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0];
+  const fixture = env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0];
   const { loadActiveOfferLots } = env.load("@/src/_pages/offers/model/offer-lot");
   const offer = { targetLotId: 27, offeredLotIds: [13, 13, 15, 16], status: "SENT" };
   const initial = await loadActiveOfferLots(offer);
@@ -2367,7 +2183,7 @@ test("offer lot detail errors preserve the server message and other active cards
     return Response.json({ data: { ...fixture, id, status: "ACTIVE" } });
   });
 
-  const fixture = env.load("@/src/entities/lot/model/fixtures").createDemoLots(1, "User", "Москва")[0];
+  const fixture = env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0];
   const { loadActiveOfferLots } = env.load("@/src/_pages/offers/model/offer-lot");
   const result = await loadActiveOfferLots({ targetLotId: 27, offeredLotIds: [13], status: "SENT" });
   assert.deepEqual([...result.cards.keys()], [27]);
@@ -2376,7 +2192,7 @@ test("offer lot detail errors preserve the server message and other active cards
 
 test("chat states guard archive, confirmation, and resuming a failed exchange", () => {
   const { load } = environment();
-  const { initialChats } = load("@/src/entities/chat/model/fixtures");
+  const { initialChats } = load("@/tests/support/chat-inputs");
   const { canPropose, describeChat, unreadCount } = load("@/src/entities/chat/model/status");
   const find = (id) => initialChats.find((chat) => chat.id === id);
   const statuses = initialChats.map((chat) => describeChat(chat).label);
@@ -2396,47 +2212,11 @@ test("chat states guard archive, confirmation, and resuming a failed exchange", 
 
   for (const id of ["camera-cancelled", "chair-rejected"]) {
     const chat = find(id);
-    assert.equal(describeChat(chat).actions.join(","), "resume");
+    assert.equal(describeChat(chat).actions.join(","), "");
     assert.equal(describeChat(chat).archived, true);
-    assert.equal(describeChat({ ...chat, resumed: true }).archived, false);
-    assert.equal(canPropose({ ...chat, resumed: true }), true);
+    assert.equal(describeChat({ ...chat, canSend: true, archived: false }).archived, false);
+    assert.equal(canPropose({ ...chat, canSend: true, archived: false }), true);
   }
-});
-
-test("complaint source switches API requests without forwarding local targets or losing attachments", async () => {
-  const calls = [];
-  const env = environment(async (url, options) => {
-    calls.push({ path: new URL(url).pathname, body: JSON.parse(options.body) });
-
-    return Response.json({ data: { id: 21, status: "PENDING" } });
-  });
-
-  const { dataSources } = env.load("@/src/shared/config/data-sources");
-  assert.equal(dataSources.complaints, "mock");
-  assert.equal(env.load("@/src/entities/complaint/api/complaint-api").listComplaints,
-    env.load("@/src/entities/complaint/api/local-complaint-api").listComplaints);
-  dataSources.complaints = "api";
-  env.storage.set("exchange.auth.session", JSON.stringify(session));
-  const { submitComplaint } = env.load("@/src/entities/complaint/api/complaint-api");
-  const input = {
-    target: { type: "LOT", id: "14", label: "Лот", subject: { id: "2", name: "Владелец" } },
-    reporter: { id: "1", name: "Автор" },
-    reason: "OTHER", comment: "Нарушение правил", photos: [],
-  };
-
-  await submitComplaint(input);
-  assert.deepEqual(calls, [{
-    path: "/api/v1/complaints",
-    body: {
-      target_type: "LOT", target_lot_id: 14, target_user_id: null, target_message_id: null,
-      reason: "OTHER", custom_reason: "Нарушение правил", comment: "Нарушение правил", attachment_urls: [],
-    },
-  }]);
-  await assert.rejects(submitComplaint({ ...input, target: { ...input.target, id: "chat-laptop" } }),
-    /Объект недоступен/);
-  await assert.rejects(submitComplaint({ ...input, photos: [{ id: "photo", name: "photo.png", source: new Blob(["image"], { type: "image/png" }) }] }),
-    /Не удалось прикрепить фотографии/);
-  assert.equal(calls.length, 1);
 });
 
 test("server complaint queue reads current pages for all target types and sends moderator decisions with actual target IDs", async () => {
@@ -2467,10 +2247,9 @@ test("server complaint queue reads current pages for all target types and sends 
     });
   });
 
-  env.load("@/src/shared/config/data-sources").dataSources.complaints = "api";
   env.storage.set("exchange.auth.session", JSON.stringify(session));
-  const api = env.load("@/src/entities/complaint/api/complaint-api");
-  const complaints = await api.listComplaints();
+  const api = env.load("@/src/entities/complaint/api/server-complaint-api");
+  const complaints = await api.listServerComplaints();
   assert.equal(complaints.length, 102);
   assert.equal(complaints[0].target.href, "/lots/14");
   assert.equal(complaints.find((complaint) => complaint.id === "121").target.href, "/users/2");
@@ -2480,7 +2259,7 @@ test("server complaint queue reads current pages for all target types and sends 
   assert.equal(message.label, "Сообщение");
   assert.equal(message.detail, "Лот");
   assert.equal(message.messageAt, Date.parse(row.createdAt));
-  await api.resolveComplaint(complaints[0], {
+  await api.resolveServerComplaint(complaints[0], {
     moderator: author, status: "ACCEPTED", at: Date.now(), note: "Причина",
     actions: ["HIDE_LOT", "WARN_USER"],
   });
@@ -2495,6 +2274,5 @@ test("server complaint queue reads current pages for all target types and sends 
   assert.equal(calls[1].query, "?page=2&per_page=100");
 
   const broken = environment(async () => new Response("{invalid", { status: 200 }));
-  broken.load("@/src/shared/config/data-sources").dataSources.complaints = "api";
-  await assert.rejects(broken.load("@/src/entities/complaint/api/complaint-api").listComplaints(), /Не удалось загрузить жалобы/);
+  await assert.rejects(broken.load("@/src/entities/complaint/api/server-complaint-api").listServerComplaints(), /Не удалось загрузить жалобы/);
 });

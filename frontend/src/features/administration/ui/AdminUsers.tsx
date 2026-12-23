@@ -27,6 +27,7 @@ export function AdminUsers({ userId, active, onDenied }: Props) {
   const [result, setResult] = useState<UsersPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState(false);
   const [selected, setSelected] = useState<AdminUser | null>(null);
   useEffect(() => {
     if (!active) return;
@@ -175,6 +176,7 @@ export function AdminUsers({ userId, active, onDenied }: Props) {
                             </span>
                             <small>
                               {user.emailConfirmed ? "Почта подтверждена" : "Почта не подтверждена"}
+                              {user.frozenReason && <span>{user.frozenReason}</span>}
                             </small>
                           </div>
                         </td>
@@ -182,13 +184,26 @@ export function AdminUsers({ userId, active, onDenied }: Props) {
                           <button
                             type="button"
                             className={user.status === "FROZEN" ? styles.secondary : styles.dangerOutline}
-                            disabled={user.id === userId}
+                            disabled={user.id === userId || (user.role === "ADMIN" && user.status !== "FROZEN")}
                             title={
                               user.id === userId ? "Нельзя заморозить собственный аккаунт" : undefined
                             }
-                            onClick={() => setSelected(user)}
+                            onClick={() => {
+                              setWarning(false);
+                              setSelected(user);
+                            }}
                           >
                             {user.status === "FROZEN" ? "Разморозить" : "Заморозить"}
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.secondary}
+                            disabled={user.id === userId}
+                            onClick={() => {
+                              setWarning(true);
+                              setSelected(user);
+                            }}
+                          >Предупредить
                           </button>
                         </td>
                       </tr>
@@ -228,6 +243,7 @@ export function AdminUsers({ userId, active, onDenied }: Props) {
       {selected && (
         <UserStatusDialog
           user={selected}
+          warning={warning}
           onClose={() => setSelected(null)}
           onDenied={onDenied}
           onSaved={() => {

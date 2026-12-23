@@ -9,7 +9,8 @@ public enum LotSort {
     DATE_DESC("date_desc"),
     DATE_ASC("date_asc"),
     COST_ASC("cost_asc"),
-    COST_DESC("cost_desc");
+    COST_DESC("cost_desc"),
+    RATING("rating");
 
     private final String value;
 
@@ -48,6 +49,8 @@ public enum LotSort {
                     Sort.Order.asc("estimatedCost").nullsLast(),
                     Sort.Order.desc("id")
             );
+
+            case RATING -> Sort.by(Sort.Order.desc("ownerRating"), Sort.Order.desc("id"));
 
             case COST_DESC -> Sort.by(
                     Sort.Order.desc("estimatedCost").nullsLast(),

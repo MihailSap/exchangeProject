@@ -19,14 +19,16 @@ public class LotPhotoServiceImpl implements LotPhotoService {
 
     private final LotPhotoDataRepository lotPhotoDataRepository;
     private final FileService fileService;
+    private final ru.urfu.exchangeProject.repository.OfferRepository offerRepository;
 
     @Autowired
     public LotPhotoServiceImpl(
             LotPhotoDataRepository lotPhotoDataRepository,
-            FileService fileService
+            FileService fileService, ru.urfu.exchangeProject.repository.OfferRepository offerRepository
     ) {
         this.lotPhotoDataRepository = lotPhotoDataRepository;
         this.fileService = fileService;
+        this.offerRepository = offerRepository;
     }
 
     @Transactional(readOnly = true)
@@ -55,6 +57,6 @@ public class LotPhotoServiceImpl implements LotPhotoService {
     @Override
     public void delete(LotPhoto lotPhoto){
         lotPhotoDataRepository.delete(lotPhoto);
-        fileService.delete(lotPhoto.getName());
+        if (offerRepository.countSnapshotPhoto(lotPhoto.getName()) == 0) fileService.delete(lotPhoto.getName());
     }
 }

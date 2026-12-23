@@ -12,7 +12,11 @@ import java.util.List;
 
 public interface ComplaintService {
     Complaint getById(long id);
-    Page<Complaint> getAll(ComplaintStatus status, int page, int perPage);
+    Page<Complaint> getAll(ComplaintStatus status, ComplaintTargetType type, int page, int perPage);
+    Complaint getForUpdate(long id);
+    java.util.Map<String, Long> counts(ComplaintStatus status);
+    void attach(Complaint complaint, List<org.springframework.web.multipart.MultipartFile> files);
+    ComplaintAttachment getAttachment(long id, User viewer);
     List<ComplaintAttachment> getAttachmentsByComplaintIds(List<Long> complaintIds);
     Complaint create(ComplaintCreateRequest request, User author, Lot lot, User targetUser, Message targetMessage);
     Complaint process(Complaint complaint, User moderator, ComplaintProcessRequest request);

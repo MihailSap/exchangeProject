@@ -1,7 +1,6 @@
 .card {
   position: relative;
   min-width: 0;
-  min-height: 372px;
   padding: 30px 24px;
   border: 1px solid var(--color-border);
   border-radius: 20px;
@@ -146,6 +145,128 @@
   margin-top: 14px;
   font-size: 11px;
   line-height: 16px;
+}
+
+
+.notice,
+.details {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.notice {
+  margin: 0 0 12px;
+}
+
+.details {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.details p {
+  margin: 0;
+}
+
+.details strong {
+  color: var(--color-text);
+}
+
+.details summary {
+  color: var(--color-brand);
+  cursor: pointer;
+  font-weight: 600;
+  transition: color 180ms ease;
+}
+
+.details summary:hover {
+  color: var(--color-brand-hover);
+}
+
+.sources {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sources li {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.sources a {
+  color: var(--color-brand);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color 180ms ease;
+}
+
+.sources a:hover {
+  color: var(--color-brand-hover);
+}
+
+.primary,
+.secondary {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    transform 180ms ease;
+}
+
+.primary {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+
+.secondary {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--color-brand-hover);
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--color-hover);
+}
+
+.primary:active:not(:disabled),
+.secondary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.primary:disabled,
+.secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.primary:focus-visible,
+.secondary:focus-visible,
+.details summary:focus-visible,
+.sources a:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 3px;
 }
 
 :global([data-theme="dark"]) .card {

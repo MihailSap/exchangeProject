@@ -260,6 +260,52 @@
   transform: scale(0.98);
 }
 
+.discoveryState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 220px;
+  min-width: 0;
+  margin: 20px 20px 0;
+  padding: 28px 24px;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-surface);
+  text-align: center;
+}
+
+.discoveryIcon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--color-hover);
+  color: var(--color-brand);
+}
+
+.discoveryState h3 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.discoveryState p {
+  max-width: 440px;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.discoveryState h3 + p {
+  margin-top: 6px;
+}
+
 .carouselControls {
   display: flex;
   align-items: center;
@@ -364,6 +410,10 @@
   .carouselControls {
     margin-inline: 0;
   }
+
+  .discoveryState {
+    margin-inline: 0;
+  }
 }
 
 @media (max-width: 600px) {
@@ -442,6 +492,11 @@
   .more {
     min-height: 40px;
     font-size: 13px;
+  }
+
+  .discoveryState {
+    min-height: 200px;
+    padding: 24px 16px;
   }
 
   .carousel {

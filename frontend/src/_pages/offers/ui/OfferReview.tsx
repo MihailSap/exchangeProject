@@ -4,26 +4,22 @@ import { useEffect, useState } from "react";
 
 import styles from "./Offers.module.scss";
 
-import type { Offer, OfferPartnerPreview, ServerOffer } from "@/src/entities/offer";
+import type { OfferPartnerPreview, ServerOffer } from "@/src/entities/offer";
 import type { FormEvent } from "react";
 
-import { previewOffer, submitLocalOfferReview, submitOfferReview } from "@/src/entities/offer";
-import { readReview, readReviewBook, rememberReview, subscribeReviews } from "@/src/entities/review";
-import { readSession } from "@/src/entities/session";
+import { submitOfferReview } from "@/src/entities/offer";
+import { getReview, readReview } from "@/src/entities/review";
 import { useOfferFeedback } from "@/src/features/offer-flow";
-import { dataSources } from "@/src/shared/config/data-sources";
 import { FormField } from "@/src/shared/ui/form-field";
 import { Icon } from "@/src/shared/ui/icon";
-import { RatingPicker } from "@/src/shared/ui/stars";
+import { RatingPicker, Stars } from "@/src/shared/ui/stars";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
 import { OfferPartner } from "@/src/widgets/offer-list";
 
 const limit = 1_000;
 
-export function OfferReview({ offer, viewerId, alreadyReviewed, partner, partnerHref, local = false }: {
-  offer: Offer | ServerOffer;
-  local?: boolean;
-  viewerId: number;
+export function OfferReview({ offer, alreadyReviewed, partner, partnerHref }: {
+  offer: ServerOffer;
   alreadyReviewed: boolean;
   partner: Pick<OfferPartnerPreview, "name" | "tone"> & Partial<Pick<OfferPartnerPreview, "rating" | "reviews">>;
   partnerHref: string;
@@ -34,19 +30,22 @@ export function OfferReview({ offer, viewerId, alreadyReviewed, partner, partner
   const [text, setText] = useState("");
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
-  const source = local ? "mock" : dataSources.reviews;
   const [submitted, setSubmitted] = useState(alreadyReviewed);
-  const scopeId = offer.id;
+  const [published, setPublished] = useState<ReturnType<typeof readReview>>();
+  const myReviewId = offer.server.myReviewId;
   useEffect(() => {
-    const sync = () => {
-      const book = readReviewBook(source, viewerId);
-      setSubmitted(alreadyReviewed || book.reviews.some((review) => review.authorId === viewerId && review.offerId === scopeId && (review.offerSource ?? (source === "api" ? "server" : "local")) === (local ? "local" : "server") && !book.deleted.includes(review.id)));
+    setSubmitted(Boolean(myReviewId) || alreadyReviewed);
+    if (!myReviewId) return;
+
+    let active = true;
+    void getReview(myReviewId).then((review) => {
+      if (active) setPublished(review);
+    }).catch(() => undefined);
+
+    return () => {
+      active = false;
     };
-
-    sync();
-
-    return subscribeReviews(sync);
-  }, [source, viewerId, scopeId, alreadyReviewed, local]);
+  }, [myReviewId, alreadyReviewed]);
   const error = text.length > limit ? `Не более ${limit} символов.` : undefined;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -55,26 +54,9 @@ export function OfferReview({ offer, viewerId, alreadyReviewed, partner, partner
 
     setBusy(true);
     try {
-      if (source === "api") {
-        const response = await submitOfferReview(offer.id, rating, text.trim());
-        rememberReview("api", viewerId, readReview(response));
-      } else {
-        if (local) await submitLocalOfferReview(viewerId, offer.id, rating, text.trim());
-
-        const incoming = offer.recipientId === viewerId;
-        const lotIds = incoming ? offer.offeredLotIds : [offer.targetLotId];
-        const lotTitles = "server" in offer
-          ? Object.fromEntries((incoming ? offer.server.offered : [offer.server.target]).map((lot) => [lot.id, lot.label]))
-          : Object.fromEntries(previewOffer(offer, viewerId).theirs.map((lot) => [Number(lot.id), lot.title]));
-
-        const now = new Date();
-        rememberReview("mock", viewerId, {
-          id: now.getTime(), authorId: viewerId, recipientId: incoming ? offer.initiatorId : offer.recipientId,
-          lotId: lotIds[0], lotIds, offerId: offer.id, offerSource: local ? "local" : "server", rating, text: text.trim() || null,
-          createdAt: now.toISOString(), lockedAt: new Date(now.getTime() + 86400_000).toISOString(),
-          authorName: readSession()?.user.name, recipientName: partner.name, lotTitles, comments: [],
-        });
-      }
+      const response = await submitOfferReview(offer.id, rating, text.trim());
+      setPublished(readReview(response));
+      window.dispatchEvent(new Event("exchange:reviews"));
 
       setSubmitted(true);
       notify({ kind: "success", title: "Отзыв опубликован" });
@@ -93,10 +75,18 @@ export function OfferReview({ offer, viewerId, alreadyReviewed, partner, partner
         <OfferPartner partner={partner} href={partnerHref} />
       </div>
       {submitted ? (
-        <p className={styles.published} role="status">
-          <Icon name="check" />
-          Ваш отзыв опубликован.
-        </p>
+        <div className={styles.publishedReview}>
+          <p className={styles.published} role="status">
+            <Icon name="check" />
+            Ваш отзыв опубликован.
+          </p>
+          {published && (
+            <>
+              <Stars value={published.rating} />
+              {published.text && <p>{published.text}</p>}
+            </>
+          )}
+        </div>
       ) : (
         <>
           <RatingPicker rating={rating} onChange={setRating} disabled={busy} />

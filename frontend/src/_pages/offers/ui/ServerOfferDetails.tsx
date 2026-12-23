@@ -7,16 +7,14 @@ import { useEffect, useState } from "react";
 import { OfferLotSections } from "./OfferLotSections";
 import { OfferReview } from "./OfferReview";
 import styles from "./Offers.module.scss";
-import { loadActiveOfferLots } from "../model/offer-lot";
 
 import type { ExchangeLotItem } from "../model/offer-lot";
-import type { OfferAction, OfferLotPreview, OfferReference, ServerOffer } from "@/src/entities/offer";
+import type { OfferAction, OfferReference, ServerOffer } from "@/src/entities/offer";
 import type { AuthUser } from "@/src/entities/session";
 
 import { invalidateLots } from "@/src/entities/lot";
-import { changeOffer, getOffer, offerDirection, offerPath, offerReferenceLinks, offerResultDate, offerStage } from "@/src/entities/offer";
+import { changeOffer, getOffer, markOfferViewed, offerDirection, offerPath, offerReferenceLinks, offerResultDate, offerStage } from "@/src/entities/offer";
 import { readSession } from "@/src/entities/session";
-import { syncOfferConversation } from "@/src/features/chat-offer";
 import { useOfferFeedback } from "@/src/features/offer-flow";
 import { ApiError } from "@/src/shared/api/client";
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
@@ -42,23 +40,27 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [action, setAction] = useState<OfferAction>();
-  const [lotDetails, setLotDetails] = useState<{ offer: ServerOffer; cards: Map<number, OfferLotPreview>; error?: string }>();
-  const [lotAttempt, setLotAttempt] = useState(0);
 
   useEffect(() => {
     if (readSession()?.user.id !== user.id) return;
 
     let active = true;
-    void getOffer(id).then((offer) => {
+    void getOffer(id).then(async (offer) => {
       if (!active || readSession()?.user.id !== user.id) return;
 
       if (!offerDirection(offer, user.id)) router.replace("/");
       else if (offerStage(offer.status) !== stage) router.replace(offerPath(id, offer.status));
-      else setOffer(offer);
+      else {
+        setOffer(offer);
+        if (offer.recipientId === user.id && offer.status === "SENT") {
+          const viewed = await markOfferViewed(id);
+          if (active && readSession()?.user.id === user.id) setOffer(viewed);
+        }
+      }
     }).catch((cause: unknown) => {
       if (!active || readSession()?.user.id !== user.id) return;
 
-      if (cause instanceof ApiError && cause.status === 404) router.replace("/");
+      if (cause instanceof ApiError && [403, 404].includes(cause.status)) router.replace("/");
       else setError(report(cause, "Не удалось открыть предложение."));
     });
 
@@ -66,25 +68,6 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
       active = false;
     };
   }, [attempt, id, report, router, stage, user.id]);
-
-  useEffect(() => {
-    if (!offer || readSession()?.user.id !== user.id) return;
-
-    let active = true;
-    void loadActiveOfferLots(offer).then(({ cards, error }) => {
-      if (!active || readSession()?.user.id !== user.id) return;
-
-      setLotDetails({
-        offer,
-        cards,
-        error: error ? report(error, "Не удалось загрузить данные лотов.") : undefined,
-      });
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [offer, lotAttempt, report, user.id]);
 
   useEffect(() => {
     if (!offer || action || ["COMPLETED", "REJECTED", "CANCELLED"].includes(offer.status)) return;
@@ -135,12 +118,6 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
       if (readSession()?.user.id !== user.id) return;
 
       notify({ kind: "success", title: actions[next].success });
-      if (next === "accept") {
-        void syncOfferConversation(updated, user.id).catch((cause: unknown) =>
-          report(cause, "Не удалось открыть переписку по предложению."),
-        );
-      }
-
       if (offerStage(updated.status) !== stage) router.replace(offerPath(id, updated.status));
       else setOffer(updated);
     } catch (cause: unknown) {
@@ -177,9 +154,8 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
     : stage === "closed" ? offer.status === "REJECTED" ? "Предложение отклонено" : "Обмен отменён" : exchanging ? "Обмен принят" : "Обмен завершён";
 
   const resultDate = offerResultDate(offer);
-  const currentLots = lotDetails?.offer === offer ? lotDetails : undefined;
-  const toItem = ({ id, label }: OfferReference): ExchangeLotItem =>
-    currentLots?.cards.get(id) ?? { id: String(id), title: label };
+  const toItem = ({ id, label, cost, image, category, region }: OfferReference): ExchangeLotItem =>
+    cost !== undefined && category && region ? { id: String(id), title: label, cost, image: image ?? "", category, region } : { id: String(id), title: label };
 
   const links = offerReferenceLinks(offer, user.id);
   const partner = incoming ? offer.server.initiator : offer.server.recipient;
@@ -208,7 +184,7 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
         lotHref={links.lot}
         partner={<OfferPartner partner={{ name: partner.label, tone: "blue" }} href={links.partner} />}
         message={offer.server.message}
-        loading={!currentLots}
+        loading={false}
         actions={(
           <>
             {(canAct || user.status === "FROZEN") && <Link href={`/chats?offer=${id}`} className={styles.secondary}>Открыть переписку</Link>}
@@ -236,22 +212,7 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
           </>
         )}
       />
-      {offer.status === "COMPLETED" && canAct && <OfferReview offer={offer} viewerId={user.id} alreadyReviewed={false} partner={{ name: partner.label, tone: "blue" }} partnerHref={links.partner} />}
-      {currentLots?.error && (
-        <div className={styles.empty} role="status">
-          <p>{currentLots.error}</p>
-          <button
-            type="button"
-            className={styles.secondary}
-            onClick={() => {
-              setLotDetails(undefined);
-              setLotAttempt((value) => value + 1);
-            }}
-          >
-            Повторить загрузку лотов
-          </button>
-        </div>
-      )}
+      {offer.status === "COMPLETED" && canAct && <OfferReview offer={offer} alreadyReviewed={Boolean(offer.server.myReviewId)} partner={{ name: partner.label, tone: "blue" }} partnerHref={links.partner} />}
     </>
   );
 }

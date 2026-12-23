@@ -28,4 +28,8 @@ public interface NotificationService {
             int perPage
     );
     long getUnreadCount(User user);
+    List<Notification> pendingWarnings(User user);
+    void acknowledge(Long id, User user);
+    void remove(Long id, User user);
+    void clear(User user);
 }

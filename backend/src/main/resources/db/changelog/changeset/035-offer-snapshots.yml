@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: 035-offer-snapshots
+      author: exchange
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE offers ADD COLUMN target_snapshot TEXT;
+              ALTER TABLE offer_items ADD COLUMN lot_snapshot TEXT;
+              UPDATE offers o SET target_snapshot = jsonb_build_object('id', l.id, 'title', l.title, 'image', (SELECT p.name FROM lot_photo p WHERE p.lot_id = l.id ORDER BY p.id LIMIT 1), 'cost', l.estimated_cost, 'category', c.name, 'region', l.region)::text FROM lots l LEFT JOIN categories c ON c.id = l.category_id WHERE o.target_lot_id = l.id;
+              UPDATE offer_items i SET lot_snapshot = jsonb_build_object('id', l.id, 'title', l.title, 'image', (SELECT p.name FROM lot_photo p WHERE p.lot_id = l.id ORDER BY p.id LIMIT 1), 'cost', l.estimated_cost, 'category', c.name, 'region', l.region)::text FROM lots l LEFT JOIN categories c ON c.id = l.category_id WHERE i.lot_id = l.id;

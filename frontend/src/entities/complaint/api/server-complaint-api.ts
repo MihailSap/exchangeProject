@@ -72,6 +72,7 @@ function target(value: Record<string, unknown>): ComplaintTarget {
     return {
       type: "MESSAGE", id: String(serverId(message.id)), label: isNonEmptyString(message.text) ? message.text : "Сообщение",
       subject: person(message.author), detail: message.chat.lot.title, messageAt: timestamp(message.createdAt),
+      photos: Array.isArray(message.photos) ? attachmentPhotos(message.photos) : [],
     };
   }
 
@@ -90,6 +91,7 @@ function parseComplaint(value: unknown): Complaint {
   const decision: Complaint["decision"] = (status === "ACCEPTED" || status === "REJECTED") ? {
     status, moderator: person(value.moderator), at: timestamp(value.processedAt),
     note: typeof value.moderatorComment === "string" ? value.moderatorComment : "",
+    actions: Array.isArray(value.appliedActions) ? value.appliedActions.filter((action) => availableComplaintActions(value.targetType as ComplaintTarget["type"]).some((item) => item.value === action)) : [],
   } : undefined;
 
   return {
@@ -131,22 +133,20 @@ export async function submitServerComplaint(input: ComplaintInput): Promise<void
   const error = complaintCommentError(input.reason, input.comment) || complaintPhotoError(input.photos);
   if (error) throw new Error(error);
 
-  if (input.photos.length) throw new Error("Не удалось прикрепить фотографии. Попробуйте позже.");
-
   const comment = input.comment.trim();
-  const response = await apiRequest("/complaints", {
-    method: "POST", authenticated: true, fallbackMessage: "Не удалось отправить жалобу",
-    body: {
-      target_type: input.target.type,
-      target_lot_id: input.target.type === "LOT" ? id : null,
-      target_user_id: input.target.type === "USER" ? id : null,
-      target_message_id: input.target.type === "MESSAGE" ? id : null,
-      reason: input.reason,
-      custom_reason: input.reason === "OTHER" ? comment : null,
-      comment,
-      attachment_urls: [],
-    },
-  });
+  const body = new FormData();
+  body.append("complaint", new Blob([JSON.stringify({
+    target_type: input.target.type, target_lot_id: input.target.type === "LOT" ? id : null,
+    target_user_id: input.target.type === "USER" ? id : null, target_message_id: input.target.type === "MESSAGE" ? id : null,
+    reason: input.reason, custom_reason: input.reason === "OTHER" ? comment : null, comment,
+  })], { type: "application/json" }));
+  for (const photo of input.photos) {
+    if (!(photo.source instanceof Blob)) throw new Error("Выберите фотографии повторно");
+
+    body.append("photos", photo.source, photo.name);
+  }
+
+  const response = await apiRequest("/complaints", { method: "POST", authenticated: true, fallbackMessage: "Не удалось отправить жалобу", body });
 
   if (!isRecord(response) || !isRecord(response.data) || response.data.status !== "PENDING") return invalid();
 
@@ -173,4 +173,21 @@ export async function resolveServerComplaint(complaint: Complaint, decision: Com
     method: "POST", authenticated: true, fallbackMessage: "Не удалось сохранить решение",
     body: { action: decision.status === "ACCEPTED" ? "ACCEPT" : "REJECT", moderator_comment: decision.note.trim(), actions },
   });
+}
+
+export async function getServerComplaintPage(category: ComplaintTarget["type"], page: number, size: number) {
+  const payload = await apiRequest(`/moderation/complaints?target_type=${category}&page=${page + 1}&per_page=${size}`, { authenticated: true, cache: "no-store", fallbackMessage: "Не удалось загрузить жалобы" });
+  if (!isRecord(payload) || !Array.isArray(payload.complaints) || !isRecord(payload.meta) || typeof payload.meta.total !== "number" || !isRecord(payload.meta.typeCounts) || !isRecord(payload.meta.pendingCounts)) return invalid();
+
+  const types = ["LOT", "USER", "MESSAGE"] as const;
+  const pendingCounts = payload.meta.pendingCounts;
+  const count = (value: Record<string, unknown>, key: string) => {
+    if (typeof value[key] !== "number" || !Number.isSafeInteger(value[key]) || Number(value[key]) < 0) return invalid();
+
+    return Number(value[key]);
+  };
+
+  const counts = { LOT: count(payload.meta.typeCounts, "LOT"), USER: count(payload.meta.typeCounts, "USER"), MESSAGE: count(payload.meta.typeCounts, "MESSAGE") };
+
+  return { items: payload.complaints.map(parseComplaint), total: payload.meta.total, counts, pending: types.reduce((sum, type) => sum + count(pendingCounts, type), 0) };
 }

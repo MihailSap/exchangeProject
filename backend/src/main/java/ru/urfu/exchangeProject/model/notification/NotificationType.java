@@ -4,6 +4,7 @@ public enum NotificationType {
     // Критические уведомления
     ACCOUNT_FREEZE,
     MODERATOR_ALARM,
+    MODERATOR_WARNING,
     REJECT_LOT_MODERATOR,
 
     // Важные уведомления

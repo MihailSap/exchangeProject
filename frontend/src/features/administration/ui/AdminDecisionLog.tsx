@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import styles from "./Administration.module.scss";
-import { readDecisions, subscribeDecisions } from "../model/decision-log";
+import { getDecisionPage } from "../api/admin-api";
 
-import type { DecisionEntry } from "../model/decision-log";
+type DecisionEntry = Awaited<ReturnType<typeof getDecisionPage>>["entries"][number];
 
 import { Select } from "@/src/shared/ui/select";
 
@@ -18,22 +18,40 @@ export function AdminDecisionLog({ active }: { active: boolean }) {
   const [query, setQuery] = useState("");
   const [action, setAction] = useState("");
   const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!active) return;
 
-    const refresh = () => setEntries(readDecisions());
-    refresh();
+    let current = true;
+    setLoading(true);
+    const timer = window.setTimeout(() => {
+      void getDecisionPage(page, query.trim(), action, from, to).then((result) => {
+        if (current) {
+          setEntries(result.entries);
+          setTotal(result.total);
+          setError("");
+        }
+      }).catch((failure: unknown) => {
+        if (current) setError(failure instanceof Error ? failure.message : "Не удалось загрузить журнал");
+      }).finally(() => {
+        if (current) setLoading(false);
+      });
+    }, 250);
 
-    return subscribeDecisions(refresh);
-  }, [active]);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [active, page, query, action, from, to]);
 
-  const actions = [...new Set(entries.map((entry) => entry.action))];
-  const filtered = entries.filter((entry) => (!action || entry.action === action) &&
-    [entry.target, entry.reason, entry.moderator].some((value) => value?.toLocaleLowerCase("ru").includes(query.trim().toLocaleLowerCase("ru"))));
-
-  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const current = Math.min(page, pages - 1);
+  const actions = ["Одобрение лота", "Отклонение лота", "Скрытие лота", "Заморозка аккаунта", "Разморозка аккаунта", "Предупреждение пользователя", "Жалоба удовлетворена", "Жалоба отклонена"];
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const current = page;
 
   return (
     <section className={styles.panel} aria-labelledby="admin-log-title">
@@ -42,7 +60,7 @@ export function AdminDecisionLog({ active }: { active: boolean }) {
           <h2 id="admin-log-title">Журнал решений</h2>
           <p>История действий модераторов за последние 90 дней</p>
         </div>
-        <span className={styles.counter}>{filtered.length}</span>
+        <span className={styles.counter}>{total}</span>
       </div>
       <div className={styles.search}>
         <input
@@ -76,7 +94,31 @@ export function AdminDecisionLog({ active }: { active: boolean }) {
           />
         </div>
       </div>
-      {filtered.length ? (
+      <div className={styles.statusFilter}>
+        <label>
+          С
+          <input
+            type="date"
+            value={from}
+            onChange={(event) => {
+              setFrom(event.target.value);
+              setPage(0);
+            }}
+          />
+        </label>
+        <label>
+          По
+          <input
+            type="date"
+            value={to}
+            onChange={(event) => {
+              setTo(event.target.value);
+              setPage(0);
+            }}
+          />
+        </label>
+      </div>
+      {loading ? <p className={styles.state}>Загружаем журнал…</p> : error ? <p className={styles.state} role="status">{error}</p> : entries.length ? (
         <div className={styles.tableScroll} role="region" aria-label="Журнал решений" tabIndex={0}>
           <table className={styles.table}>
             <thead>
@@ -88,7 +130,7 @@ export function AdminDecisionLog({ active }: { active: boolean }) {
                 <th>Причина</th>
               </tr>
             </thead>
-            <tbody>{filtered.slice(current * pageSize, (current + 1) * pageSize).map((entry) => (
+            <tbody>{entries.map((entry) => (
               <tr key={entry.id}>
                 <td>{formatDate.format(entry.at)}</td>
                 <td>{entry.action}</td>

@@ -45,6 +45,9 @@ import java.util.Optional;
 public class ChatController {
 
     private final ChatService chatService;
+    private final ru.urfu.exchangeProject.repository.MessageRepository messageRepository;
+    private final ru.urfu.exchangeProject.repository.ChatRepository chatRepository;
+    private final ru.urfu.exchangeProject.service.FileService fileService;
     private final AuthService authService;
     private final ReviewService reviewService;
     private final LotService lotService;
@@ -60,9 +63,12 @@ public class ChatController {
             LotService lotService,
             ChatMapper chatMapper,
             LotMapper lotMapper,
-            UserMapper userMapper
+            UserMapper userMapper, ru.urfu.exchangeProject.repository.MessageRepository messageRepository, ru.urfu.exchangeProject.service.FileService fileService, ru.urfu.exchangeProject.repository.ChatRepository chatRepository
     ) {
         this.chatService = chatService;
+        this.messageRepository = messageRepository;
+        this.fileService = fileService;
+        this.chatRepository = chatRepository;
         this.authService = authService;
         this.reviewService = reviewService;
         this.lotService = lotService;
@@ -85,6 +91,31 @@ public class ChatController {
         return new BaseResponse<>(responses);
     }
 
+    @GetMapping("/page")
+    public BaseResponse<java.util.Map<String, Object>> page(@RequestParam(defaultValue = "") String q,
+            @RequestParam(required = false) Boolean archived, @RequestParam(defaultValue = "1") int page,
+            @RequestParam(name = "per_page", defaultValue = "20") int size) {
+        if (page < 1 || size < 1 || size > 100 || q.length() > 100) throw new BadRequestException();
+        User user = authService.getAuthenticatedUser();
+        String query = q.trim().toLowerCase(java.util.Locale.ROOT);
+        var result = chatRepository.search(user.getId(), archived == null ? "ANY" : archived ? "ARCHIVE" : "ACTIVE", query,
+                List.of(LotStatus.DELETED, LotStatus.COMPLETED, LotStatus.HIDDEN), org.springframework.data.domain.PageRequest.of(page - 1, size));
+        var items = result.getContent().stream().map(chat -> mapToChatResponse(chat, user)).toList();
+        return new BaseResponse<>(java.util.Map.of("items", items, "total", result.getTotalElements(), "unread_count", messageRepository.countUnread(user.getId())));
+    }
+
+    @GetMapping("/by-lot/{id}")
+    public BaseResponse<ChatResponse> byLot(@PathVariable Long id) throws LotNotFoundException {
+        User user = authService.getAuthenticatedUser();
+        Lot lot = lotService.getById(id);
+        return new BaseResponse<>(chatService.getByUsersAndLot(user, lot.getUser(), lot).map(chat -> mapToChatResponse(chat, user)).orElse(null));
+    }
+
+    private boolean isArchived(Chat chat) {
+        return chat.getArchivedAt() != null || chat.getLot().getStatus() == LotStatus.COMPLETED
+                || chat.getLot().getStatus() == LotStatus.DELETED || chat.getLot().getStatus() == LotStatus.HIDDEN;
+    }
+
     @Operation(description = "Детали чата")
     @GetMapping("/{id}")
     public BaseResponse<ChatResponse> getById(@PathVariable("id") Long id) {
@@ -97,7 +128,7 @@ public class ChatController {
     }
 
     @Operation(description = "Отправка сообщения")
-    @PostMapping("/{id}/messages")
+    @PostMapping(value = "/{id}/messages", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     public void sendMessage(
             @PathVariable("id") Long id, @RequestBody @Valid MessageRequest messageRequest){
         User authenticatedUser = authService.getAuthenticatedUser();
@@ -124,7 +155,8 @@ public class ChatController {
         Chat chat = chatService.getById(id);
         validateChatMember(chat, authenticatedUser);
 
-        List<MessageResponse> messageResponses = chatMapper.mapToMessagesResponse(chat.getMessages());
+        List<MessageResponse> messageResponses = chatMapper.mapToMessagesResponse(chat.getMessages().stream()
+                .sorted(java.util.Comparator.comparing(Message::getCreatedAt).thenComparing(Message::getId)).toList());
         return new BaseResponse<>(messageResponses);
     }
 
@@ -157,7 +189,7 @@ public class ChatController {
     }
 
     @Operation(description = "Создать чат")
-    @PostMapping
+    @PostMapping(consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     public BaseResponse<ChatResponse> create(@RequestBody @Valid ChatCreateRequest chatCreateRequest) throws LotNotFoundException {
         User authenticatedUser = authService.getAuthenticatedUser();
         UserValidationUtils.validateEmailConfirmed(authenticatedUser);
@@ -176,17 +208,67 @@ public class ChatController {
             throw new LotConflictException();
         }
 
-        Optional<Chat> existingChatOptional = chatService.getByUsersAndLot(authenticatedUser, lotOwner, targetLot);
-        if(existingChatOptional.isPresent()){
-            Chat chat = existingChatOptional.get();
-            ChatResponse chatResponse = mapToChatResponse(chat, authenticatedUser);
-            return new BaseResponse<>(chatResponse);
-        }
-
         Chat chat = chatService.create(
                 authenticatedUser, lotOwner, targetLot, null, chatCreateRequest.message());
         ChatResponse chatResponse = mapToChatResponse(chat, authenticatedUser);
         return new BaseResponse<>(chatResponse);
+    }
+
+    @PostMapping(value = "/{id}/messages", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public BaseResponse<MessageResponse> sendMultipart(@PathVariable Long id, @RequestParam(required = false) String text,
+            @RequestPart(value = "photos", required = false) List<org.springframework.web.multipart.MultipartFile> photos) {
+        User user = authService.getAuthenticatedUser();
+        UserValidationUtils.validateEmailConfirmed(user);
+        UserValidationUtils.validateUserStatus(user);
+        Chat chat = chatService.getById(id);
+        validateChatMember(chat, user);
+        return new BaseResponse<>(chatMapper.mapToMessageResponse(chatService.send(chat, user, text, photos)));
+    }
+
+    @PostMapping(consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public BaseResponse<ChatResponse> createMultipart(@RequestParam(name = "lot_id") Long lotId, @RequestParam(required = false) String text,
+            @RequestPart(value = "photos", required = false) List<org.springframework.web.multipart.MultipartFile> photos) throws LotNotFoundException {
+        User user = authService.getAuthenticatedUser();
+        UserValidationUtils.validateEmailConfirmed(user);
+        UserValidationUtils.validateUserStatus(user);
+        Lot lot = lotService.getById(lotId);
+        if (lot.getUser().equals(user) || lot.getUser().getStatus() == UserStatus.FROZEN || lot.getStatus() != LotStatus.ACTIVE) throw new BadRequestException();
+        return new BaseResponse<>(mapToChatResponse(chatService.createWithPhotos(user, lot.getUser(), lot, text, photos), user));
+    }
+
+    @GetMapping("/{id}/messages/{messageId}/photos/{index}")
+    public org.springframework.http.ResponseEntity<org.springframework.core.io.Resource> photo(@PathVariable Long id, @PathVariable Long messageId, @PathVariable int index) throws Exception {
+        User user = authService.getAuthenticatedUser();
+        Chat chat = chatService.getById(id);
+        validateChatMember(chat, user);
+        Message message = chatService.getMessageById(messageId);
+        if (!message.getChat().getId().equals(id) || index < 0 || index >= message.getPhotos().size()) throw new BadRequestException();
+        var resource = fileService.getPrivateResource(message.getPhotos().get(index));
+        String type = resource.getFilename().endsWith(".webp") ? "image/webp" : java.nio.file.Files.probeContentType(resource.getFile().toPath());
+        return org.springframework.http.ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType(type == null ? "application/octet-stream" : type)).body(resource);
+    }
+
+    @GetMapping("/{id}/history")
+    public BaseResponse<java.util.Map<String, Object>> history(@PathVariable Long id, @RequestParam(required = false) Long before,
+            @RequestParam(required = false) Long after, @RequestParam(name = "around_message_id", required = false) Long around,
+            @RequestParam(defaultValue = "40") int limit) {
+        if (limit < 1 || limit > 100 || before != null && (after != null || around != null) || after != null && around != null) throw new BadRequestException();
+        Chat chat = chatService.getById(id);
+        validateChatMember(chat, authService.getAuthenticatedUser());
+        if (around != null && !chatService.getMessageById(around).getChat().getId().equals(id)) throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
+        var page = org.springframework.data.domain.PageRequest.of(0, limit + 1);
+        if (after != null) {
+            List<Message> rows = new ArrayList<>(messageRepository.pageAfter(id, after, page));
+            boolean newer = rows.size() > limit;
+            if (newer) rows.remove(rows.size() - 1);
+            return new BaseResponse<>(java.util.Map.of("items", chatMapper.mapToMessagesResponse(rows), "has_more", false, "has_newer", newer));
+        }
+        List<Message> rows = new ArrayList<>(messageRepository.pageBefore(id, around == null ? before : Long.valueOf(around + 1), page));
+        boolean more = rows.size() > limit;
+        if (more) rows.remove(rows.size() - 1);
+        java.util.Collections.reverse(rows);
+        boolean newer = around != null && !messageRepository.pageAfter(id, around, org.springframework.data.domain.PageRequest.of(0, 1)).isEmpty();
+        return new BaseResponse<>(java.util.Map.of("items", chatMapper.mapToMessagesResponse(rows), "has_more", more, "has_newer", newer));
     }
 
     private void validateChatMember(Chat chat, User user){
@@ -217,7 +299,8 @@ public class ChatController {
                 lotResponse,
                 userShortResponse,
                 messageShortResponse,
-                unreadMessagesCount
+                unreadMessagesCount,
+                authenticatedUser
         );
     }
 

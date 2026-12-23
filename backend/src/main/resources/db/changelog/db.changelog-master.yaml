@@ -51,3 +51,38 @@ databaseChangeLog:
       file: db/changelog/changeset/025-add-check-to-reviews.yml
   - include:
       file: db/changelog/changeset/026-modify-data-types.yml
+  - include:
+      file: db/changelog/changeset/027-offer-chat-history.yml
+
+  - include:
+      file: db/changelog/changeset/028-notification-lifecycle.yml
+
+  - include:
+      file: db/changelog/changeset/029-review-lots.yml
+
+  - include:
+      file: db/changelog/changeset/030-lot-drafts-and-revisions.yml
+
+  - include:
+      file: db/changelog/changeset/031-system-messages.yml
+
+  - include:
+      file: db/changelog/changeset/032-complaint-history.yml
+
+  - include:
+      file: db/changelog/changeset/033-moderation-audit.yml
+
+  - include:
+      file: db/changelog/changeset/034-message-photos.yml
+
+  - include:
+      file: db/changelog/changeset/035-offer-snapshots.yml
+
+  - include:
+      file: db/changelog/changeset/036-draft-photo-order.yml
+
+  - include:
+      file: db/changelog/changeset/037-draft-idempotency.yml
+
+  - include:
+      file: db/changelog/changeset/038-account-and-chat-audit.yml

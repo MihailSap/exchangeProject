@@ -9,9 +9,8 @@ import { ComplaintReviewDialog } from "./ComplaintReviewDialog";
 import type { Complaint, ComplaintType } from "@/src/entities/complaint";
 
 import {
-  COMPLAINT_REVIEW_TIME, complaintReasonLabel, complaintStatuses, complaintTypes, listComplaints, subscribeComplaints,
+  COMPLAINT_REVIEW_TIME, complaintReasonLabel, complaintStatuses, complaintTypes, getServerComplaintPage,
 } from "@/src/entities/complaint";
-import { dataSources } from "@/src/shared/config/data-sources";
 import { Loading } from "@/src/shared/ui/loading";
 
 const pageSize = 6;
@@ -19,6 +18,9 @@ const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeSt
 
 export function AdminComplaints({ active, userId, onDenied }: { active: boolean; userId: number; onDenied: (error: unknown) => boolean }) {
   const [complaints, setComplaints] = useState<Complaint[]>([]);
+  const [counts, setCounts] = useState({ LOT: 0, USER: 0, MESSAGE: 0 });
+  const [pending, setPending] = useState(0);
+  const [total, setTotal] = useState(0);
   const [category, setCategory] = useState<ComplaintType>("LOT");
   const [pages, setPages] = useState<Record<ComplaintType, number>>({ LOT: 0, USER: 0, MESSAGE: 0 });
   const [selected, setSelected] = useState<string>();
@@ -26,6 +28,7 @@ export function AdminComplaints({ active, userId, onDenied }: { active: boolean;
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
 
+  const page = pages[category];
   useEffect(() => {
     if (!active) return;
 
@@ -33,10 +36,13 @@ export function AdminComplaints({ active, userId, onDenied }: { active: boolean;
     setLoading(true);
 
     function load() {
-      void listComplaints().then((items) => {
+      void getServerComplaintPage(category, page, pageSize).then((result) => {
         if (!current) return;
 
-        setComplaints(items);
+        setComplaints(result.items);
+        setCounts(result.counts);
+        setPending(result.pending);
+        setTotal(result.total);
         setError("");
       }).catch((failure: unknown) => {
         if (!current || onDenied(failure)) return;
@@ -49,17 +55,14 @@ export function AdminComplaints({ active, userId, onDenied }: { active: boolean;
     }
 
     load();
-    const unsubscribe = subscribeComplaints(load);
 
     return () => {
       current = false;
-      unsubscribe();
     };
-  }, [active, userId, attempt, onDenied]);
+  }, [active, userId, attempt, onDenied, category, page]);
 
-  const items = complaints.filter((item) => item.target.type === category);
-  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
-  const page = Math.min(pages[category], totalPages - 1);
+  const items = complaints;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const current = complaints.find((item) => item.id === selected);
 
   function changePage(next: number) {
@@ -73,13 +76,13 @@ export function AdminComplaints({ active, userId, onDenied }: { active: boolean;
           <h2 id="admin-complaints-title">Жалобы</h2>
           <p>Рассмотрение жалоб на лоты, пользователей и сообщения</p>
         </div>
-        {!loading && !error && <span className={styles.counter}>{complaints.filter((item) => item.status === "PENDING").length} на рассмотрении</span>}
+        {!loading && !error && <span className={styles.counter}>{pending} на рассмотрении</span>}
       </div>
       <nav className={complaintStyles.categories} aria-label="Типы жалоб">
         {complaintTypes.map(({ value, label }) => (
           <button type="button" key={value} aria-pressed={category === value} onClick={() => setCategory(value)}>
             {label}
-            <span>{complaints.filter((item) => item.target.type === value).length}</span>
+            <span>{counts[value]}</span>
           </button>
         ))}
       </nav>
@@ -103,7 +106,7 @@ export function AdminComplaints({ active, userId, onDenied }: { active: boolean;
                 </tr>
               </thead>
               <tbody>
-                {items.slice(page * pageSize, (page + 1) * pageSize).map((complaint) => (
+                {items.map((complaint) => (
                   <tr key={complaint.id}>
                     <td>
                       <div className={complaintStyles.objectCell}>
@@ -146,7 +149,7 @@ export function AdminComplaints({ active, userId, onDenied }: { active: boolean;
         onDenied={onDenied}
         onSaved={() => {
           setSelected(undefined);
-          if (dataSources.complaints === "api") setAttempt((value) => value + 1);
+          setAttempt((value) => value + 1);
         }}
       />}
     </section>

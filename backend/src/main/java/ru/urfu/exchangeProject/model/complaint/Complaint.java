@@ -46,6 +46,12 @@ public class Complaint extends BaseEntity {
     private String moderatorComment;
     private Instant createdAt;
     private Instant processedAt;
+    private String appliedActions;
+    private String messageSnapshot;
+    public String getAppliedActions() { return appliedActions; }
+    public void setAppliedActions(String appliedActions) { this.appliedActions = appliedActions; }
+    public String getMessageSnapshot() { return messageSnapshot; }
+    public void setMessageSnapshot(String messageSnapshot) { this.messageSnapshot = messageSnapshot; }
 
     public User getAuthor() {
         return author;

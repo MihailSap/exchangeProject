@@ -60,7 +60,7 @@ public class UserController {
             @RequestParam(name = "per_page", defaultValue = "20") int perPage,
             @RequestParam(required = false) String sort
     ) throws UserNotFoundException {
-        if (page < 1 || perPage < 1 || perPage > 10_000) {
+        if (page < 1 || perPage < 1 || perPage > 100) {
             throw new BadRequestException();
         }
         userService.getById(userId);
@@ -72,6 +72,20 @@ public class UserController {
                 .map(reviewMapper::mapToReviewResponse);
 
         return new BaseResponse<>(reviews);
+    }
+
+    @GetMapping("/{id}/reviews/distribution")
+    public BaseResponse<Map<Integer, Long>> distribution(@PathVariable("id") long userId) throws UserNotFoundException {
+        userService.getById(userId);
+        return new BaseResponse<>(reviewService.getDistribution(userId));
+    }
+
+    @GetMapping("/me/reviews/written")
+    public BaseResponse<Page<ReviewResponse>> written(@RequestParam(defaultValue = "1") int page,
+            @RequestParam(name = "per_page", defaultValue = "10") int perPage) {
+        if (page < 1 || perPage < 1 || perPage > 100) throw new BadRequestException();
+        return new BaseResponse<>(reviewService.getWrittenReviews(authService.getAuthenticatedUser().getId(),
+                PageRequest.of(page - 1, perPage, parseReviewSort(null))).map(reviewMapper::mapToReviewResponse));
     }
 
     @Operation(description = "Получение профиля текущего пользователя")

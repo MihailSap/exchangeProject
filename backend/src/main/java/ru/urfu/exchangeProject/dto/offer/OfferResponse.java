@@ -22,6 +22,9 @@ public record OfferResponse(
         Instant viewedAt,
         Instant completedAt,
         Instant respondedAt,
-        String message
+        String message,
+        @JsonProperty("closed_at") Instant closedAt,
+        @JsonProperty("chat_id") Long chatId,
+        @JsonProperty("my_review_id") Long myReviewId
 ) {
 }

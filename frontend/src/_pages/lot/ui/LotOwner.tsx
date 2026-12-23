@@ -12,11 +12,9 @@ import type { AuthUser } from "@/src/entities/session";
 import { getPublicProfile } from "@/src/entities/profile";
 import { Avatar } from "@/src/shared/ui/avatar";
 
-export function LotOwner({ lot, user, own, local, ownerPath }: { lot: Lot; user: AuthUser | null; own: boolean; local: boolean; ownerPath?: string }) {
+export function LotOwner({ lot, user, own }: { lot: Lot; user: AuthUser | null; own: boolean }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   useEffect(() => {
-    if (local || lot.source === "fixture") return;
-
     let active = true;
     void getPublicProfile(lot.owner.id).then((value) => {
       if (active) setProfile(value);
@@ -25,7 +23,7 @@ export function LotOwner({ lot, user, own, local, ownerPath }: { lot: Lot; user:
     return () => {
       active = false;
     };
-  }, [lot.owner.id, lot.source, own, local]);
+  }, [lot.owner.id, own]);
   const details = profile?.id === lot.owner.id ? profile : own ? user : null;
   const statistics = details?.review_statistics;
   const rating = statistics?.rating ?? lot.owner.review_statistics.rating;
@@ -46,7 +44,7 @@ export function LotOwner({ lot, user, own, local, ownerPath }: { lot: Lot; user:
   return (
     <div className={styles.ownerSection}>
       <h2>Владелец</h2>
-      {local && !ownerPath ? <div className={styles.owner}>{content}</div> : <Link className={styles.owner} href={ownerPath ?? (own ? "/profile" : `/users/${lot.owner.id}`)}>{content}</Link>}
+      <Link className={styles.owner} href={own ? "/profile" : `/users/${lot.owner.id}`}>{content}</Link>
     </div>
   );
 }

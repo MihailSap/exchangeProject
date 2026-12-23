@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - changeSet:
+      id: 037-draft-idempotency
+      author: exchange
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE lots ADD COLUMN draft_key VARCHAR(100);
+              CREATE UNIQUE INDEX uq_lots_draft_key ON lots(user_id, draft_key) WHERE draft_key IS NOT NULL;

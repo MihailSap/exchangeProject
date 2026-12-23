@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.urfu.exchangeProject.dto.lot.want.WantCreateRequest;
 import ru.urfu.exchangeProject.exception.customEx.news.CategoryNotFound;
+import ru.urfu.exchangeProject.exception.customEx.news.BadRequestException;
 import ru.urfu.exchangeProject.exception.customEx.news.LotNotFoundException;
 import ru.urfu.exchangeProject.exception.customEx.news.WantNotFoundException;
 import ru.urfu.exchangeProject.model.category.Category;
@@ -54,6 +55,9 @@ public class WantServiceImpl implements WantService {
         }
         if(WantType.CATEGORY.equals(wantTypeRequest)){
             Category category = categoryService.findById(wantCreateRequest.targetCategoryId());
+            if (!categoryService.isEffectivelyActive(category)) {
+                throw new BadRequestException();
+            }
             want.setCategory(category);
         }
         if(WantType.KEYWORDS.equals(wantTypeRequest)){

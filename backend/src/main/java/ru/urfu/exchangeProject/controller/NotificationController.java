@@ -66,7 +66,7 @@ public class NotificationController {
 
         long unreadCount = notificationService.getUnreadCount(user);
         return new NotificationsListResponse(
-                notifications, new NotificationsListResponse.Meta(unreadCount));
+                notifications, new NotificationsListResponse.Meta(unreadCount, notificationPage.getTotalElements(), notificationPage.hasNext()));
     }
 
     @Operation(description = "Чтение уведомлений")
@@ -96,6 +96,27 @@ public class NotificationController {
             }
         }
         notificationService.readNotifications(notifications);
+    }
+
+    @GetMapping("/warnings/pending")
+    public BaseResponse<List<NotificationResponse>> pendingWarnings() {
+        return new BaseResponse<>(notificationService.pendingWarnings(authService.getAuthenticatedUser()).stream()
+                .map(notificationMapper::mapToNotificationResponse).toList());
+    }
+
+    @PostMapping("/{id}/acknowledge")
+    public void acknowledge(@PathVariable Long id) {
+        notificationService.acknowledge(id, authService.getAuthenticatedUser());
+    }
+
+    @DeleteMapping("/{id}")
+    public void remove(@PathVariable Long id) {
+        notificationService.remove(id, authService.getAuthenticatedUser());
+    }
+
+    @DeleteMapping
+    public void clear() {
+        notificationService.clear(authService.getAuthenticatedUser());
     }
 
     @Operation(description = "Получение настроек уведомлений текущего пользователя")

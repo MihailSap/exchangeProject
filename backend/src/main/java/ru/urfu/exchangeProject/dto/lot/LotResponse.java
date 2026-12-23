@@ -32,6 +32,7 @@ public record LotResponse(
         @JsonProperty("expires_at")
         Instant expiresAt,
         @JsonProperty("reject_reason")
-        String rejectReason
+        String rejectReason,
+        long revision
 ) {
 }

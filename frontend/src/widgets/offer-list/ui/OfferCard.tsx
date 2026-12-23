@@ -2,9 +2,9 @@ import Link from "next/link";
 
 import styles from "./OfferList.module.scss";
 
-import type { Offer, OfferPartnerPreview, OfferStatus, ServerOffer } from "@/src/entities/offer";
+import type { OfferPartnerPreview, OfferStatus, ServerOffer } from "@/src/entities/offer";
 
-import { offerDirection, offerPath, localOfferPath, offerReferenceLinks, offerResultDate, previewOffer } from "@/src/entities/offer";
+import { offerDirection, offerPath, offerReferenceLinks, offerResultDate } from "@/src/entities/offer";
 import { Icon } from "@/src/shared/ui/icon";
 
 const badges: Record<OfferStatus, { label: string; tone: string }> = {
@@ -60,16 +60,16 @@ export function OfferPartner({ partner, children, href }: {
     : <div className={styles.partner}>{content}</div>;
 }
 
-export function OfferCard({ offer, viewerId }: { offer: Offer | ServerOffer; viewerId: number }) {
+export function OfferCard({ offer, viewerId }: { offer: ServerOffer; viewerId: number }) {
   const incoming = offerDirection(offer, viewerId) === "INCOMING";
-  const href = "server" in offer ? offerPath(offer.id, offer.status) : localOfferPath(offer.id, offer.status);
-  const preview = "server" in offer ? {
+  const href = offerPath(offer.id, offer.status);
+  const preview = {
     incoming,
     partner: { name: (incoming ? offer.server.initiator : offer.server.recipient).label, tone: "blue" },
-    mine: (incoming ? [offer.server.target] : offer.server.offered).map(({ id, label }) => ({ id: String(id), title: label })),
-    theirs: (incoming ? offer.server.offered : [offer.server.target]).map(({ id, label }) => ({ id: String(id), title: label })),
+    mine: (incoming ? [offer.server.target] : offer.server.offered).map(({ id, label, cost }) => ({ id: String(id), title: label, cost })),
+    theirs: (incoming ? offer.server.offered : [offer.server.target]).map(({ id, label, cost }) => ({ id: String(id), title: label, cost })),
     date: offerResultDate(offer) ?? offer.createdAt,
-  } : previewOffer(offer, viewerId);
+  };
 
   const resultDate = offerResultDate(offer);
   const date = resultDate ?? preview.date;

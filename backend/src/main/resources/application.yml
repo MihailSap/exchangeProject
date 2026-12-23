@@ -42,6 +42,12 @@ spring:
 
 app:
   public-url: ${APP_PUBLIC_URL}
+  openrouter:
+    api-key: ${OPENROUTER_API_KEY:}
+    model: ${OPENROUTER_MODEL:openai/gpt-4.1-mini}
+    base-url: ${OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}
+    timeout-seconds: ${OPENROUTER_TIMEOUT_SECONDS:60}
+    web-search-enabled: ${OPENROUTER_WEB_SEARCH_ENABLED:true}
   mail:
     from-address: ${APP_MAIL_FROM_ADDRESS:${EMAIL_ADDRESS:noreply@codemasters.mooo.com}}
     from-name: ${APP_MAIL_FROM_NAME:CodeMasters}

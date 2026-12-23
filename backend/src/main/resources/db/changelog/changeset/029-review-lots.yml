@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: 029-review-lots
+      author: exchange
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE review_lots (review_id BIGINT NOT NULL REFERENCES reviews(id) ON DELETE CASCADE, lot_id BIGINT NOT NULL REFERENCES lots(id), PRIMARY KEY(review_id, lot_id));
+              INSERT INTO review_lots(review_id, lot_id) SELECT r.id, o.target_lot_id FROM reviews r JOIN offers o ON r.offer_id = o.id WHERE r.author_id = o.initiator_id;
+              INSERT INTO review_lots(review_id, lot_id) SELECT DISTINCT r.id, i.lot_id FROM reviews r JOIN offers o ON r.offer_id = o.id JOIN offer_items i ON i.offer_id = o.id WHERE r.author_id = o.recipient_id;
+              UPDATE reviews r SET lot_id = (SELECT MIN(rl.lot_id) FROM review_lots rl WHERE rl.review_id = r.id) WHERE EXISTS(SELECT 1 FROM review_lots rl WHERE rl.review_id = r.id);

@@ -95,11 +95,11 @@ export function AdminModeration({ active, onDenied }: Props) {
                   </td>
                   <td>{lot.owner.name}</td>
                   <td>
-                    {lot.category.name}
+                    {lot.category?.name ?? "—"}
                     <br />
                     {lot.region}
                   </td>
-                  <td className={styles.noWrap}>{lot.estimated_cost.toLocaleString("ru-RU")} ₽</td>
+                  <td className={styles.noWrap}>{lot.estimated_cost?.toLocaleString("ru-RU") ?? "—"} ₽</td>
                   <td>
                     <button type="button" className={styles.primary} onClick={() => setSelected(lot)}>Проверить</button>
                   </td>

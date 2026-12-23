@@ -2,20 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { getNotificationPage, readServerNotifications } from "../api/notifications-api";
+import { getNotificationPage, getPendingWarnings, readServerNotifications, removeServerNotification, acknowledgeServerWarning } from "../api/notifications-api";
 
 import type { ServerNotification } from "./notifications";
 
 import { readSession } from "@/src/entities/session";
+import { subscribeAccountEvents } from "@/src/shared/api/account-events";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
 
 const emptyItems: ServerNotification[] = [];
 
 type Page = Awaited<ReturnType<typeof getNotificationPage>>;
 
-type Feed = Page & { page: number; error: string; loading: boolean };
+type Feed = Page & { warnings: ServerNotification[]; page: number; error: string; loading: boolean };
 
-const initial: Feed = { items: emptyItems, unreadCount: 0, page: 0, error: "", loading: true, hasMore: false };
+const initial: Feed = { items: emptyItems, warnings: emptyItems, unreadCount: 0, page: 0, error: "", loading: true, hasMore: false };
 
 export function useServerNotifications(userId?: number) {
   const { notify } = useToast();
@@ -23,12 +24,13 @@ export function useServerNotifications(userId?: number) {
   const [snapshot, setSnapshot] = useState<{ userId: number; feed: Feed }>();
   const feed = snapshot?.userId === userId ? snapshot?.feed ?? initial : initial;
 
-  const load = useCallback(async (mode: "refresh" | "next" | "mark" | "poll", id?: string) => {
+  const load = useCallback(async (mode: "refresh" | "next" | "mark" | "poll" | "remove" | "acknowledge", id?: string) => {
     const current = scope.current;
     if (!current || current.userId !== userId || readSession()?.user.id !== userId || current.busy) return false;
 
     const before = current.feed;
     const mark = mode === "mark";
+    const mutation = mark || mode === "remove" || mode === "acknowledge";
     const item = id === undefined ? undefined : before.items.find((item) => item.id === id);
     if (mark && (id === undefined ? !before.unreadCount : !item?.unread)) return true;
 
@@ -46,19 +48,15 @@ export function useServerNotifications(userId?: number) {
       current.polling = true;
       const revision = current.revision;
       try {
-        const response = await getNotificationPage(1);
+        const [pages, warnings] = await Promise.all([
+          Promise.all(Array.from({ length: before.page }, (_, index) => getNotificationPage(index + 1))),
+          getPendingWarnings(),
+        ]);
+
         if (scope.current !== current || current.revision !== revision || readSession()?.user.id !== userId) return false;
 
-        const received = new Set(response.items.map((row) => row.id));
-        const preservePages = before.page > 1 && response.hasMore && before.items.some((row) => received.has(row.id));
-        publish({
-          ...response,
-          items: preservePages ? [...response.items, ...before.items.filter((row) => !received.has(row.id))] : response.items,
-          page: preservePages ? before.page : 1,
-          hasMore: preservePages ? before.hasMore : response.hasMore,
-          error: "",
-          loading: false,
-        });
+        publish({ ...pages[0], warnings, items: [...new Map(pages.flatMap((page) => page.items).map((item) => [item.id, item])).values()],
+          page: before.page, hasMore: pages.at(-1)?.hasMore === true, error: "", loading: false });
 
         return true;
       } catch {
@@ -72,7 +70,16 @@ export function useServerNotifications(userId?: number) {
     current.busy = true;
     publish({ ...before, loading: true, error: "" });
     try {
-      if (mark) {
+      if (mode === "remove") {
+        if (id !== undefined && !item) return false;
+
+        await removeServerNotification(item?.serverId);
+      } else if (mode === "acknowledge") {
+        const warning = before.warnings.find((row) => row.id === id);
+        if (!warning) return false;
+
+        await acknowledgeServerWarning(warning.serverId);
+      } else if (mark) {
         await readServerNotifications(item?.serverId);
         if (scope.current !== current || readSession()?.user.id !== userId) return false;
 
@@ -86,21 +93,21 @@ export function useServerNotifications(userId?: number) {
         return true;
       }
 
-      const response = await getNotificationPage(page);
+      const [response, warnings] = await Promise.all([getNotificationPage(page), getPendingWarnings()]);
       if (scope.current !== current || readSession()?.user.id !== userId) return false;
 
       const items = mode === "next"
         ? [...new Map([...before.items, ...response.items].map((row) => [row.id, row])).values()]
         : response.items;
 
-      publish({ ...response, items, page, loading: false, error: "" });
+      publish({ ...response, items, warnings, page, loading: false, error: "" });
 
       return true;
     } catch (cause: unknown) {
       if (scope.current !== current) return false;
 
       const message = cause instanceof Error ? cause.message : "Не удалось загрузить уведомления.";
-      if (mark) {
+      if (mutation) {
         publish({ ...before, loading: false });
         notify({ kind: "error", title: message });
       } else {
@@ -126,8 +133,10 @@ export function useServerNotifications(userId?: number) {
     window.addEventListener("focus", focus);
     document.addEventListener("visibilitychange", focus);
     const timer = window.setInterval(focus, 15_000);
+    const unsubscribe = subscribeAccountEvents(focus);
 
     return () => {
+      unsubscribe();
       window.removeEventListener("focus", focus);
       document.removeEventListener("visibilitychange", focus);
       window.clearInterval(timer);

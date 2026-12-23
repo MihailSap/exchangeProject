@@ -23,6 +23,20 @@ public class Notification extends BaseEntity {
     private boolean isRead;
     private Instant createdAt;
     private Instant expiresAt;
+    private Instant acknowledgedAt;
+    private String groupKey;
+    private int groupCount = 1;
+
+    public boolean isPendingWarning() {
+        return (type == NotificationType.MODERATOR_WARNING || type == NotificationType.MODERATOR_ALARM) && acknowledgedAt == null;
+    }
+
+    public Instant getAcknowledgedAt() { return acknowledgedAt; }
+    public void setAcknowledgedAt(Instant acknowledgedAt) { this.acknowledgedAt = acknowledgedAt; }
+    public String getGroupKey() { return groupKey; }
+    public void setGroupKey(String groupKey) { this.groupKey = groupKey; }
+    public int getGroupCount() { return groupCount; }
+    public void setGroupCount(int groupCount) { this.groupCount = groupCount; }
 
     public User getUser() {
         return user;

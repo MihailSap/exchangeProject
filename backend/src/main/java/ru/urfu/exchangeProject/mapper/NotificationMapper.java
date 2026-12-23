@@ -25,7 +25,8 @@ public class NotificationMapper {
         return new NotificationResponse(
                 notification.getId(),
                 notification.getType() != null
-                        ? notification.getType().name().toLowerCase(Locale.ROOT)
+                        ? (notification.getType() == ru.urfu.exchangeProject.model.notification.NotificationType.MODERATOR_ALARM
+                                ? "moderator_warning" : notification.getType().name().toLowerCase(Locale.ROOT))
                         : "unknown",
                 notification.getPriority() != null
                         ? notification.getPriority().name().toLowerCase(Locale.ROOT)
@@ -34,7 +35,10 @@ public class NotificationMapper {
                 notification.getText(),
                 notification.getLink(),
                 notification.isRead(),
-                notification.getCreatedAt()
+                notification.getCreatedAt(),
+                notification.getAcknowledgedAt() != null,
+                notification.getAcknowledgedAt(),
+                notification.getGroupCount()
         );
     }
 }

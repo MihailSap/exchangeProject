@@ -170,7 +170,7 @@ async function renewSession(): Promise<boolean> {
 export type ApiRequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
   authenticated?: boolean;
-  responseType?: "json" | "blob";
+  responseType?: "json" | "blob" | "response";
   fallbackMessage?: string;
 };
 
@@ -258,6 +258,8 @@ export async function apiRequest(path: string, options: ApiRequestOptions = {}):
     readTokens()?.refreshToken === attemptedRefreshToken
   )
     clearStoredSession();
+
+  if (response.ok && responseType === "response") return response;
 
   if (response.ok && responseType === "blob") return response.blob();
 

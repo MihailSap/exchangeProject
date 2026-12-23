@@ -18,6 +18,10 @@ import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.repository.ChatRepository;
 import ru.urfu.exchangeProject.repository.OfferRepository;
 import ru.urfu.exchangeProject.service.LotService;
+import ru.urfu.exchangeProject.service.ChatService;
+import ru.urfu.exchangeProject.exception.customEx.news.BadRequestException;
+import ru.urfu.exchangeProject.exception.customEx.news.LotConflictException;
+import ru.urfu.exchangeProject.exception.customEx.news.LotForbiddenException;
 import ru.urfu.exchangeProject.service.NotificationService;
 import ru.urfu.exchangeProject.service.OfferService;
 
@@ -37,18 +41,23 @@ public class OfferServiceImpl implements OfferService {
     private final LotService lotService;
     private final NotificationService notificationService;
     private final ChatRepository chatRepository;
+    private final ChatService chatService;
+    private final ru.urfu.exchangeProject.mapper.OfferMapper offerMapper;
 
     @Autowired
     public OfferServiceImpl(
             OfferRepository offerRepository,
             LotService lotService,
             NotificationService notificationService,
-            ChatRepository chatRepository
+            ChatRepository chatRepository,
+            ChatService chatService, ru.urfu.exchangeProject.mapper.OfferMapper offerMapper
     ) {
         this.offerRepository = offerRepository;
         this.lotService = lotService;
         this.notificationService = notificationService;
         this.chatRepository = chatRepository;
+        this.chatService = chatService;
+        this.offerMapper = offerMapper;
     }
 
     @Transactional(readOnly = true)
@@ -98,16 +107,54 @@ public class OfferServiceImpl implements OfferService {
 
     @Transactional(readOnly = true)
     @Override
+    public Map<String, Long> getCounts(long userId) {
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (String key : List.of("incoming", "outgoing", "accepted", "archive", "completed")) counts.put(key, 0L);
+        for (OfferRepository.OfferCount row : offerRepository.countByDirectionAndStatus(userId)) {
+            String key = switch (row.getStatus()) {
+                case SENT, VIEWED -> row.getRecipientId() == userId ? "incoming" : "outgoing";
+                case ACCEPTED, HALF_COMPLETED -> "accepted";
+                case COMPLETED, REJECTED, CANCELLED -> "archive";
+            };
+            counts.merge(key, row.getCount(), Long::sum);
+            if (row.getStatus() == OfferStatus.COMPLETED) counts.merge("completed", row.getCount(), Long::sum);
+        }
+        return counts;
+    }
+
+    @Transactional(readOnly = true)
+    @Override
     public Offer getById(Long id){
         return offerRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.OFFER_NOT_FOUND));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public Offer getForUpdate(Long id) {
+        return offerRepository.findForUpdate(id).orElseThrow(() -> new NotFoundException(ErrorCode.OFFER_NOT_FOUND));
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public Offer view(Offer offer, User user) {
+        if (offer.getStatus() == OfferStatus.SENT && offer.getRecipient().getId().equals(user.getId())) {
+            offer.setStatus(OfferStatus.VIEWED);
+            offer.setViewedAt(Instant.now());
+            return offerRepository.save(offer);
+        }
+        return offer;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Offer create(
             User initiator, Lot targetLot, List<Long> offeredLotIds, String message
     ) throws LotNotFoundException {
+        if (message != null && message.trim().length() > 500) {
+            throw new BadRequestException();
+        }
+        message = message == null || message.isBlank() ? null : message.trim();
         Offer offer = new Offer();
         offer.setInitiator(initiator);
         offer.setRecipient(targetLot.getUser());
@@ -118,12 +165,21 @@ public class OfferServiceImpl implements OfferService {
 
         List<Long> lotIds = offeredLotIds != null ? offeredLotIds : List.of();
         for (Long lotId : lotIds) {
-            Lot offeredLot = lotService.getById(lotId);
+            Lot offeredLot = lotService.getForUpdate(lotId);
+            if (!offeredLot.getUser().getId().equals(initiator.getId())) {
+                throw new LotForbiddenException();
+            }
+            if (offeredLot.getStatus() != LotStatus.ACTIVE) {
+                throw new LotConflictException();
+            }
             offer.addItem(offeredLot);
         }
 
+        offerMapper.snapshot(offer);
         Offer savedOffer = offerRepository.save(offer);
-        attachOfferToExistingChat(savedOffer);
+        Chat chat = chatService.create(initiator, targetLot.getUser(), targetLot, savedOffer, message);
+        savedOffer.setChat(chat);
+        offerRepository.save(savedOffer);
 
         notificationService.create(
                 targetLot.getUser(),
@@ -131,15 +187,15 @@ public class OfferServiceImpl implements OfferService {
                 NotificationPriority.IMPORTANT,
                 "Вам поступило новое предложение обмена",
                 "Вам поступило новое предложение обмена",
-                null
+                offerLink(savedOffer)
         );
 
         return savedOffer;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
-    public Offer accept(Offer offer, long recipientId) {
+    public Offer accept(Offer offer, long recipientId) throws LotNotFoundException {
         offer.setStatus(OfferStatus.ACCEPTED);
         offer.setRespondedAt(Instant.now());
 
@@ -148,9 +204,23 @@ public class OfferServiceImpl implements OfferService {
         offer.getItems().stream()
                 .map(OfferItem::getLot)
                 .forEach(lots::add);
+        lots.sort(Comparator.comparing(Lot::getId));
         for (Lot lot : lots) {
-            lot.setStatus(LotStatus.IN_EXCHANGE);
+            Lot locked = lotService.getForUpdate(lot.getId());
+            if (locked.getStatus() != LotStatus.ACTIVE && locked.getStatus() != LotStatus.ARCHIVED) {
+                throw new LotConflictException();
+            }
+            locked.setStatus(LotStatus.IN_EXCHANGE);
         }
+        offerMapper.snapshot(offer);
+        Chat chat = offer.getChat();
+        if (chat == null) {
+            chat = chatService.create(offer.getInitiator(), offer.getRecipient(), offer.getTargetLot(), offer, null);
+            offer.setChat(chat);
+        }
+        chat.setOffer(offer);
+        chat.setArchivedAt(null);
+        chatRepository.save(chat);
         List<Long> lotIds = lots.stream()
                 .map(Lot::getId)
                 .distinct()
@@ -159,7 +229,7 @@ public class OfferServiceImpl implements OfferService {
                 offer.getId(), List.of(OfferStatus.SENT, OfferStatus.VIEWED), lotIds);
 
         for (Offer otherOffer : otherOffers) {
-            otherOffer.setStatus(OfferStatus.REJECTED);
+            rejectAndNotify(otherOffer, otherOffer.getInitiator().getId().equals(recipientId) ? otherOffer.getRecipient() : otherOffer.getInitiator());
         }
 
         notificationService.create(
@@ -168,38 +238,49 @@ public class OfferServiceImpl implements OfferService {
                 NotificationPriority.IMPORTANT,
                 "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " принято.",
                 "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " принято.",
-                null
+                offerLink(offer)
         );
 
         return offerRepository.save(offer);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Offer reject(Offer offer) {
         rejectAndNotify(offer, offer.getInitiator());
         return offerRepository.save(offer);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Offer cancel(Offer offer, User user) {
+        offerMapper.snapshot(offer);
         offer.setStatus(OfferStatus.CANCELLED);
+        offer.setClosedAt(Instant.now());
         notificationService.create(
                 getAnotherParticipant(user, offer),
                 NotificationType.OFFER_CANCELLED,
                 NotificationPriority.INFO,
-                "Обмен отменен. Лоты возвращены в активные",
-                "Обмен отменен. Лоты возвращены в активные",
-                null
+                "Предложение отменено",
+                "Предложение отменено",
+                offerLink(offer)
         );
         return offerRepository.save(offer);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Offer fail(Offer offer) {
         offer.setStatus(OfferStatus.CANCELLED);
+        offer.setClosedAt(Instant.now());
+        if (offer.getChat() != null) {
+            offer.getChat().setArchivedAt(null);
+            chatRepository.save(offer.getChat());
+        }
+        for (User participant : List.of(offer.getInitiator(), offer.getRecipient())) {
+            notificationService.create(participant, NotificationType.OFFER_CANCELLED, NotificationPriority.INFO,
+                    "Обмен отменен", "Обмен отменен. Лоты возвращены в активные", offerLink(offer));
+        }
 
         Lot targetLot = offer.getTargetLot();
         targetLot.setStatus(LotStatus.ACTIVE);
@@ -211,10 +292,10 @@ public class OfferServiceImpl implements OfferService {
         return offerRepository.save(offer);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Offer complete(Offer managedOffer, User authenticatedUser) {
-        User anotherParticipant = getAnotherParticipant(authenticatedUser, managedOffer);
+
         if (authenticatedUser.equals(managedOffer.getInitiator())) {
             managedOffer.setInitiatorCompleted(true);
         } else if (authenticatedUser.equals(managedOffer.getRecipient())) {
@@ -233,14 +314,14 @@ public class OfferServiceImpl implements OfferService {
             managedOffer.setStatus(OfferStatus.COMPLETED);
             managedOffer.setCompletedAt(Instant.now());
 
-            notificationService.create(
-                    anotherParticipant,
-                    NotificationType.OFFER_COMPLETED,
-                    NotificationPriority.INFO,
-                    "Обмен завершен. Вы можете оставить отзыв",
-                    "Обмен завершен. Вы можете оставить отзыв",
-                    null
-            );
+            managedOffer.setClosedAt(managedOffer.getCompletedAt());
+            for (User participant : List.of(managedOffer.getInitiator(), managedOffer.getRecipient())) {
+                notificationService.create(participant, NotificationType.OFFER_COMPLETED, NotificationPriority.INFO,
+                        "Обмен завершен. Вы можете оставить отзыв", "Обмен завершен. Вы можете оставить отзыв", offerLink(managedOffer));
+            }
+            if (managedOffer.getChat() != null) {
+                chatService.archive(managedOffer.getChat());
+            }
 
             List<Lot> lots = new ArrayList<>();
             lots.add(managedOffer.getTargetLot());
@@ -253,7 +334,7 @@ public class OfferServiceImpl implements OfferService {
         return offerRepository.save(managedOffer);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void rejectOffersByLotAndDeleteLot(Lot lot, List<OfferItem> offerItems, List<Offer> offersAsTarget){
         User actionUser = lot.getUser();
@@ -282,7 +363,21 @@ public class OfferServiceImpl implements OfferService {
         lotService.softDelete(lot);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public void rejectPendingOffersForLot(Lot lot) {
+        Set<Offer> affected = new LinkedHashSet<>(lot.getOffersAsTarget());
+        lot.getOffers().forEach(item -> affected.add(item.getOffer()));
+        for (Offer offer : affected) {
+            if (offer.getStatus() == OfferStatus.SENT || offer.getStatus() == OfferStatus.VIEWED) {
+                rejectAndNotify(offer, getAnotherParticipant(lot.getUser(), offer));
+                offerRepository.save(offer);
+            }
+        }
+        lot.getChats().forEach(chatService::archive);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void rejectPendingOffersForUser(User user) {
         List<Offer> offers = offerRepository.findPendingOffersByUserId(
@@ -306,8 +401,10 @@ public class OfferServiceImpl implements OfferService {
     }
 
     private void rejectAndNotify(Offer offer, User notificationRecipient) {
+        offerMapper.snapshot(offer);
         offer.setStatus(OfferStatus.REJECTED);
         offer.setRespondedAt(Instant.now());
+        offer.setClosedAt(offer.getRespondedAt());
 
         notificationService.create(
                 notificationRecipient,
@@ -315,29 +412,11 @@ public class OfferServiceImpl implements OfferService {
                 NotificationPriority.IMPORTANT,
                 "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " отклонено.",
                 "Ваше предложение по лоту " + offer.getTargetLot().getTitle() + " отклонено.",
-                null
+                offerLink(offer)
         );
     }
 
-    private void attachOfferToExistingChat(Offer offer) {
-        Optional<Chat> chat = chatRepository.findByInitiatorAndRecipientAndLot(
-                offer.getInitiator(),
-                offer.getRecipient(),
-                offer.getTargetLot()
-        );
-
-        if (chat.isEmpty()) {
-            chat = chatRepository.findByInitiatorAndRecipientAndLot(
-                    offer.getRecipient(),
-                    offer.getInitiator(),
-                    offer.getTargetLot()
-            );
-        }
-
-        chat.filter(existingChat -> existingChat.getArchivedAt() == null)
-                .ifPresent(existingChat -> {
-                    existingChat.setOffer(offer);
-                    chatRepository.save(existingChat);
-                });
+    private String offerLink(Offer offer) {
+        return "/offers/" + offer.getId();
     }
 }

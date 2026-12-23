@@ -129,8 +129,8 @@ export function LotModeration({ lot, onCreateAnother }: { lot: Lot; onCreateAnot
                 <span>
                   <strong>{lot.title}</strong>
                   <small>
-                    {lot.category.name} · {lot.region} ·{" "}
-                    {lot.estimated_cost.toLocaleString("ru-RU")} ₽
+                    {lot.category?.name ?? "—"} · {lot.region} ·{" "}
+                    {lot.estimated_cost?.toLocaleString("ru-RU") ?? "—"} ₽
                   </small>
                 </span>
               </Link>

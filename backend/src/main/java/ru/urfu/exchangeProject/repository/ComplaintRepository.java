@@ -17,6 +17,14 @@ import java.time.Instant;
 @Repository
 public interface ComplaintRepository extends JpaRepository<Complaint, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select c from Complaint c where c.id = :id")
+    java.util.Optional<Complaint> findForUpdate(@org.springframework.data.repository.query.Param("id") long id);
+    Page<Complaint> findAllByTargetType(ComplaintTargetType type, Pageable pageable);
+    Page<Complaint> findAllByTargetTypeAndStatus(ComplaintTargetType type, ComplaintStatus status, Pageable pageable);
+    long countByTargetType(ComplaintTargetType type);
+    long countByTargetTypeAndStatus(ComplaintTargetType type, ComplaintStatus status);
+
     boolean existsByAuthorAndReasonAndTargetTypeAndTargetLot_IdAndStatus(
             User author,
             ComplaintReason reason,

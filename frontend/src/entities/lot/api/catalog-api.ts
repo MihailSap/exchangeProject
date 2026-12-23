@@ -11,7 +11,7 @@ export type CatalogRequest = Omit<LotListRequest, "statuses" | "by_user" | "is_m
   sort: NonNullable<LotListRequest["sort"]>;
 };
 
-export async function getCatalogPage(request: CatalogRequest, viewerId?: number) {
+export async function getCatalogPage(request: CatalogRequest, viewerId?: number, recommendations = false) {
   if (viewerId !== undefined) {
     const session = readStoredSession();
     if (!isRecord(session) || !isRecord(session.user) || session.user.id !== viewerId)
@@ -22,7 +22,7 @@ export async function getCatalogPage(request: CatalogRequest, viewerId?: number)
     ...request,
     statuses: ["ACTIVE"],
     is_mine: viewerId === undefined ? undefined : false,
-  }, viewerId);
+  }, viewerId, recommendations);
 
   return {
     total,
@@ -31,11 +31,11 @@ export async function getCatalogPage(request: CatalogRequest, viewerId?: number)
       id: String(lot.id),
       title: lot.title,
       description: lot.description,
-      category: lot.category.name,
-      categoryId: String(lot.category.id),
+      category: lot.category?.name ?? "",
+      categoryId: String(lot.category?.id ?? ""),
       region: lot.region,
       image: lot.photos[0]?.name ?? "",
-      cost: lot.estimated_cost,
+      cost: lot.estimated_cost ?? 0,
       type: lot.type,
       delivery: lot.delivery_method,
       rating: lot.owner.review_statistics.rating,

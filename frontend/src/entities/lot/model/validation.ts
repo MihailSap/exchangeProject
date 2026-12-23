@@ -24,9 +24,8 @@ export function isLot(value: unknown): value is Lot {
     typeof value.description === "string" &&
     ["PRODUCT", "SERVICE"].includes(String(value.type)) &&
     ["DELIVERY", "PICKUP", "BOTH"].includes(String(value.delivery_method)) &&
-    typeof value.estimated_cost === "number" &&
-    Number.isFinite(value.estimated_cost) &&
-    category(value.category) &&
+    ((typeof value.estimated_cost === "number" && Number.isFinite(value.estimated_cost)) || (value.status === "DRAFT" && value.estimated_cost === null)) &&
+    (category(value.category) || (value.status === "DRAFT" && value.category === null)) &&
     typeof value.region === "string" &&
     Array.isArray(value.photos) &&
     value.photos.every(

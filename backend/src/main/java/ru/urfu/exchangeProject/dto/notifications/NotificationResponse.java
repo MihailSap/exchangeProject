@@ -14,6 +14,9 @@ public record NotificationResponse(
         @JsonProperty("is_read")
         boolean isRead,
         @JsonProperty("created_at")
-        Instant createdAt
+        Instant createdAt,
+        boolean acknowledged,
+        @JsonProperty("acknowledged_at") Instant acknowledgedAt,
+        @JsonProperty("group_count") int groupCount
 ) {
 }

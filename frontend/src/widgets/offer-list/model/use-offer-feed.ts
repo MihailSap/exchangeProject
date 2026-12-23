@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 
-import type { Offer, OfferDirection, OfferStatus, ServerOffer } from "@/src/entities/offer";
+import type { ServerOffer, OfferDirection, OfferStatus } from "@/src/entities/offer";
 
 import { loadOfferPage, offerDirection } from "@/src/entities/offer";
 import { useOfferFeedback } from "@/src/features/offer-flow";
 
-type FeedState = { offers: (Offer | ServerOffer)[]; hasMore: boolean; loading: boolean; error: string | null };
+type FeedState = { offers: (ServerOffer)[]; hasMore: boolean; loading: boolean; error: string | null };
 
 const initial: FeedState = { offers: [], hasMore: false, loading: true, error: null };
 

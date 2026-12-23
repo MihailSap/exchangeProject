@@ -30,7 +30,8 @@ public class Offer extends BaseEntity {
     private OfferStatus status;
     @Column(name = "message", columnDefinition = "text")
     private String message;
-    @OneToOne(mappedBy = "offer", fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "chat_id")
     private Chat chat;
     private Boolean initiatorCompleted;
     private Boolean recipientCompleted;
@@ -38,6 +39,10 @@ public class Offer extends BaseEntity {
     private Instant viewedAt;
     private Instant respondedAt;
     private Instant completedAt;
+    private Instant closedAt;
+    private String targetSnapshot;
+    public String getTargetSnapshot() { return targetSnapshot; }
+    public void setTargetSnapshot(String targetSnapshot) { this.targetSnapshot = targetSnapshot; }
 
     public void addItem(Lot lot) {
         OfferItem offerItem = new OfferItem();
@@ -108,6 +113,14 @@ public class Offer extends BaseEntity {
 
     public void setRespondedAt(Instant respondedAt) {
         this.respondedAt = respondedAt;
+    }
+
+    public Instant getClosedAt() {
+        return closedAt;
+    }
+
+    public void setClosedAt(Instant closedAt) {
+        this.closedAt = closedAt;
     }
 
     public Instant getCompletedAt() {

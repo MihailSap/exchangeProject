@@ -1,89 +1,71 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { Chat } from "@/src/entities/chat";
 
-import { deliverReply, listChats, subscribeToChats } from "@/src/entities/chat";
-import { useNotifications } from "@/src/features/notifications";
-import { useToast } from "@/src/shared/ui/toast/ToastProvider";
+import { getChatPage } from "@/src/entities/chat";
+import { subscribeAccountEvents } from "@/src/shared/api/account-events";
 
-export function useChats(account: number) {
-  const { notify } = useToast();
+export function useChats(account: number, query: string, archived: boolean) {
   const [chats, setChats] = useState<Chat[]>();
   const [failure, setFailure] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    setPage(1);
+    setChats(undefined);
+  }, [account, query, archived]);
 
   useEffect(() => {
     let active = true;
-    let request = 0;
+    let pending = false;
+    let dirty = false;
 
     function load() {
-      const ticket = ++request;
-      void listChats(account).then((result) => {
-        if (!active || ticket !== request) return;
+      if (pending) {
+        dirty = true;
 
-        setChats(result);
+        return;
+      }
+
+      pending = true;
+      void Promise.all(Array.from({ length: page }, (_, index) => getChatPage(account, index + 1, query, archived))).then((results) => {
+        if (!active) return;
+
+        setChats([...new Map(results.flatMap((result) => result.items).map((chat) => [chat.id, chat])).values()]);
+        setHasMore(results.at(-1)?.hasMore === true);
+        setUnread(results[0].unread);
         setFailure("");
-      }).catch((cause: unknown) => {
-        if (!active || ticket !== request) return;
-
-        const message = cause instanceof Error ? cause.message : "Не удалось открыть переписки.";
-        setFailure(message);
-        notify({ kind: "error", title: message });
+      }).catch((failure: unknown) => {
+        if (active) setFailure(failure instanceof Error ? failure.message : "Не удалось загрузить переписки.");
+      }).finally(() => {
+        pending = false;
+        if (active && dirty) {
+          dirty = false;
+          load();
+        }
       });
     }
 
-    const unsubscribe = subscribeToChats(account, load);
-    load();
+    const timer = window.setTimeout(load, 250);
+    const refresh = () => {
+      if (document.visibilityState === "visible") load();
+    };
+
+    const poll = window.setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    const unsubscribe = subscribeAccountEvents(refresh);
 
     return () => {
       active = false;
+      window.clearTimeout(timer);
+      window.clearInterval(poll);
+      window.removeEventListener("focus", refresh);
       unsubscribe();
     };
-  }, [account, attempt, notify]);
+  }, [account, query, archived, attempt, page]);
 
-  useEffect(() => {
-    const timers = chats?.flatMap((chat) => chat.pendingReply ? [window.setTimeout(() => {
-      void deliverReply(account, chat.id).catch((cause: unknown) => notify({
-        kind: "error", title: cause instanceof Error ? cause.message : "Не удалось обновить переписку.",
-      }));
-    }, Math.max(0, chat.pendingReply.at - Date.now()))] : []) ?? [];
-
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [account, chats, notify]);
-
-  return { chats, failure, retry: () => setAttempt((value) => value + 1) };
-}
-
-export function useChatAlerts(chats: Chat[] | undefined, selected: string | undefined, mobileOpen: boolean) {
-  const { notify } = useToast();
-  const { settings } = useNotifications();
-  const previous = useRef<Chat[] | undefined>(undefined);
-
-  useEffect(() => {
-    if (!chats || previous.current === chats) return;
-
-    const before = previous.current;
-    previous.current = chats;
-    if (!before || settings?.messages === false || document.visibilityState !== "visible") return;
-
-    const open = mobileOpen || !window.matchMedia("(max-width: 600px)").matches ? selected : undefined;
-    const updated = chats.filter((chat) => {
-      if (chat.id === open) return false;
-
-      const former = before.find((item) => item.id === chat.id);
-      if (!former) return false;
-
-      const known = new Set(former.messages.map((message) => message.id));
-
-      return chat.messages.some((message) =>
-        message.author === "partner" && message.at > chat.readThrough && !known.has(message.id),
-      );
-    });
-
-    if (updated.length > 0) notify({
-      kind: "info",
-      title: updated.length === 1 ? "Новое сообщение" : "Новые сообщения",
-      description: updated.map((chat) => chat.partner.name).join(", "),
-    });
-  }, [chats, selected, mobileOpen, settings?.messages, notify]);
+  return { chats, failure, unread, hasMore, next: () => setPage((value) => value + 1), retry: () => setAttempt((value) => value + 1) };
 }

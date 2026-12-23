@@ -8,6 +8,8 @@ import { ApiError } from "@/src/shared/api/client";
 export type ExchangeLotItem = OfferLotPreview | { id: string; title: string };
 
 export function offerLotFromEntity(lot: Lot) {
+  if (!lot.category || lot.estimated_cost === null) throw new ApiError("Лот не заполнен.", 409);
+
   return {
     id: String(lot.id),
     title: lot.title,

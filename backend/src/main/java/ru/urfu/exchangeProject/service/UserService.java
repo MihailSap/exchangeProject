@@ -16,7 +16,7 @@ public interface UserService {
 
     User getById(long id) throws UserNotFoundException;
 
-    User freezeUser(User user, String frozenReason);
+    User freezeUser(User user, String frozenReason, Long moderatorId);
 
     User unfreezeUser(User user);
 

@@ -13,6 +13,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import ru.urfu.exchangeProject.model.jwt.JwtAuthentication;
 import ru.urfu.exchangeProject.service.impl.JwtProvider;
 import ru.urfu.exchangeProject.utils.JwtUtils;
+import ru.urfu.exchangeProject.repository.UserRepository;
+import ru.urfu.exchangeProject.model.user.Role;
+import ru.urfu.exchangeProject.model.user.UserStatus;
 
 import java.io.IOException;
 
@@ -22,9 +25,11 @@ public class JwtFilter extends OncePerRequestFilter {
     private static final String AUTHORIZATION = "Authorization";
 
     private final JwtProvider jwtProvider;
+    private final UserRepository userRepository;
 
-    public JwtFilter(JwtProvider jwtProvider) {
+    public JwtFilter(JwtProvider jwtProvider, UserRepository userRepository) {
         this.jwtProvider = jwtProvider;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -37,8 +42,11 @@ public class JwtFilter extends OncePerRequestFilter {
                     final Claims claims = jwtProvider.getAccessClaims(token);
                     JwtAuthentication authentication = JwtUtils.generate(claims);
                     if (StringUtils.hasText(authentication.getEmail()) && authentication.getRole() != null) {
-                        authentication.setAuthenticated(true);
-                        SecurityContextHolder.getContext().setAuthentication(authentication);
+                        userRepository.findByEmail(authentication.getEmail()).ifPresent(user -> {
+                            authentication.setRole(user.getStatus() == UserStatus.FROZEN ? Role.USER : user.getRole());
+                            authentication.setAuthenticated(true);
+                            SecurityContextHolder.getContext().setAuthentication(authentication);
+                        });
                     }
                 }
             } catch (JwtException | IllegalArgumentException exception) {

@@ -23,6 +23,12 @@ public class Review extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "lot_id", nullable = false)
     private Lot lot;
+    @ManyToMany
+    @JoinTable(name = "review_lots", joinColumns = @JoinColumn(name = "review_id"), inverseJoinColumns = @JoinColumn(name = "lot_id"))
+    private List<Lot> lots = new ArrayList<>();
+
+    public List<Lot> getLots() { return lots; }
+    public void setLots(List<Lot> lots) { this.lots = lots; }
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "offer_id", nullable = false)
     private Offer offer;

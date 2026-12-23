@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.data.domain.Page;
@@ -73,14 +74,14 @@ public class OfferController {
             @RequestParam(required = false) String direction,
             @RequestParam(required = false) String status
     ) {
-        if (page < 1 || perPage < 1 || perPage > 10_000) {
+        if (page < 1 || perPage < 1 || perPage > 100) {
             throw new BadRequestException();
         }
 
         Set<OfferDirection> directions = parseEnumParameter(direction, OfferDirection.class);
         Set<OfferStatus> statuses = parseEnumParameter(status, OfferStatus.class);
         User user = authService.getAuthenticatedUser();
-        PageRequest pageable = PageRequest.of(page - 1, perPage, Sort.by(Sort.Direction.DESC, "createdAt"));
+        PageRequest pageable = PageRequest.of(page - 1, perPage, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         Page<OfferResponse> offers = offerService.getUserOffers(
                 user.getId(),
                 directions,
@@ -111,6 +112,11 @@ public class OfferController {
         }
     }
 
+    @GetMapping("/counts")
+    public BaseResponse<Map<String, Long>> counts() {
+        return new BaseResponse<>(offerService.getCounts(authService.getAuthenticatedUser().getId()));
+    }
+
     @Operation(description = "Получение предложения обмена")
     @GetMapping("/{id}")
     public BaseResponse<OfferResponse> getById(@PathVariable("id") Long id) throws UserNotFoundException {
@@ -121,13 +127,14 @@ public class OfferController {
                 && !offer.getInitiator().equals(authenticatedUser)){
             throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
         }
-        OfferResponse offerResponse = offerMapper.mapToOfferResponse(offer);
+        OfferResponse offerResponse = offerMapper.mapToOfferResponse(offer, authenticatedUser.getId());
         return new BaseResponse<>(offerResponse);
     }
 
     @Operation(description = "Создание предложения обмена")
     @ResponseStatus(HttpStatus.CREATED)
     @PostMapping
+    @Transactional(rollbackFor = Exception.class)
     public BaseResponse<OfferResponse> create(
             @RequestBody OfferCreateRequest request
     ) throws UserNotFoundException, LotNotFoundException {
@@ -138,7 +145,7 @@ public class OfferController {
         if(targetLotId == null){
             throw new BadRequestException();
         }
-        Lot targetLot = lotService.getById(targetLotId);
+        Lot targetLot = lotService.getForUpdate(targetLotId);
         User lotOwner = targetLot.getUser();
         if (Objects.equals(lotOwner.getId(), initiator.getId())) {
             throw new ConflictException(ErrorCode.SELF_OFFER_NOT_ALLOWED);
@@ -170,26 +177,29 @@ public class OfferController {
         }
 
         Offer offer = offerService.create(initiator, targetLot, offeredLotIdsFiltered, request.message());
-        Optional<Chat> existingChatOptional = chatService.getByUsersAndLot(initiator, lotOwner, targetLot);
-        if(existingChatOptional.isPresent()){
-            Chat chat = existingChatOptional.get();
-            chatService.createMessage(chat, initiator, request.message());
-        } else {
-            chatService.create(initiator, lotOwner, targetLot, offer, request.message());
-        }
 
         OfferResponse offerResponse = offerMapper.mapToOfferResponse(offer);
         return new BaseResponse<>(offerResponse);
     }
 
+    @PostMapping("/{id}/view")
+    @Transactional(rollbackFor = Exception.class)
+    public BaseResponse<OfferResponse> view(@PathVariable Long id) {
+        User user = authService.getAuthenticatedUser();
+        Offer offer = offerService.getForUpdate(id);
+        validateParticipant(offer, user.getId());
+        return new BaseResponse<>(offerMapper.mapToOfferResponse(offerService.view(offer, user)));
+    }
+
     @Operation(description = "Принятие оффера")
+    @Transactional(rollbackFor = Exception.class)
     @PostMapping("/{id}/accept")
     public BaseResponse<OfferResponse> accept(@PathVariable("id") long id)
-            throws UserNotFoundException {
+            throws UserNotFoundException, LotNotFoundException {
         User user = authService.getAuthenticatedUser();
         validateUser(user);
 
-        Offer offer = offerService.getById(id);
+        Offer offer = offerService.getForUpdate(id);
         validateRecipient(offer.getRecipient().getId(), user.getId());
         validateOfferStatus(offer);
         validateOfferLots(offer);
@@ -200,13 +210,14 @@ public class OfferController {
     }
 
     @Operation(description = "Отклонение оффера")
+    @Transactional(rollbackFor = Exception.class)
     @PostMapping("/{id}/reject")
     public BaseResponse<OfferResponse> reject(@PathVariable("id") long id) throws UserNotFoundException {
         String authenticatedUserEmail = authService.getAuthenticatedUserEmail();
         User user = authService.getAuthenticatedUser();
         validateUser(user);
 
-        Offer offer = offerService.getById(id);
+        Offer offer = offerService.getForUpdate(id);
         validateRecipient(offer.getRecipient().getId(), user.getId());
         validateOfferStatus(offer);
 
@@ -216,12 +227,13 @@ public class OfferController {
     }
 
     @Operation(description = "Отмена оффера")
+    @Transactional(rollbackFor = Exception.class)
     @PostMapping("/{id}/cancel")
     public BaseResponse<OfferResponse> cancel(@PathVariable("id") long id) throws UserNotFoundException {
         User user = authService.getAuthenticatedUser();
         validateUser(user);
 
-        Offer offer = offerService.getById(id);
+        Offer offer = offerService.getForUpdate(id);
         validateInitiator(offer.getInitiator().getId(), user.getId());
         validateOfferStatus(offer);
 
@@ -231,13 +243,14 @@ public class OfferController {
     }
 
     @Operation(description = "Фиксация неуспешного обмена")
+    @Transactional(rollbackFor = Exception.class)
     @PostMapping("/{id}/fail")
     public BaseResponse<OfferResponse> fail(@PathVariable("id") long id)
             throws UserNotFoundException {
         User user = authService.getAuthenticatedUser();
         UserValidationUtils.validateEmailConfirmed(user);
 
-        Offer offer = offerService.getById(id);
+        Offer offer = offerService.getForUpdate(id);
         validateParticipant(offer, user.getId());
         validateOfferStatusToFail(offer);
 
@@ -247,21 +260,19 @@ public class OfferController {
     }
 
     @Operation(description = "Завершение обмена по лоту")
+    @Transactional(rollbackFor = Exception.class)
     @PostMapping("/{id}/complete")
     public BaseResponse<OfferResponse> complete(@PathVariable("id") Long id){
         User user = authService.getAuthenticatedUser();
         UserValidationUtils.validateEmailConfirmed(user);
 
-        Offer offer = offerService.getById(id);
+        Offer offer = offerService.getForUpdate(id);
         validateParticipant(offer, user.getId());
         if(offer.getStatus() != OfferStatus.ACCEPTED && offer.getStatus() != OfferStatus.HALF_COMPLETED){
             throw new ConflictException(ErrorCode.INVALID_STATUS_TRANSITION);
         }
 
         Offer updatedOffer = offerService.complete(offer, user);
-        if(updatedOffer.getStatus() == OfferStatus.COMPLETED){
-            chatService.archive(updatedOffer.getChat());
-        }
 
         OfferResponse offerResponse = offerMapper.mapToOfferResponse(updatedOffer);
         return new BaseResponse<>(offerResponse);

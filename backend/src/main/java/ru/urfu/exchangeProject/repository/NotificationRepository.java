@@ -15,6 +15,18 @@ import java.util.List;
 public interface NotificationRepository extends
         JpaRepository<Notification, Long>,
         JpaSpecificationExecutor<Notification> {
+    java.util.Optional<Notification> findFirstByUserAndGroupKeyAndIsReadFalseAndExpiresAtAfterOrderByIdDesc(User user, String groupKey, Instant now);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("delete from Notification n where n.expiresAt <= :now")
+    void deleteExpired(@Param("now") Instant now);
+
+    List<Notification> findByUserAndTypeInAndAcknowledgedAtIsNullOrderByCreatedAtAscIdAsc(User user, List<ru.urfu.exchangeProject.model.notification.NotificationType> types);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("delete from Notification n where n.user = :user and (n.type is null or n.type not in :types or n.acknowledgedAt is not null)")
+    void clear(@Param("user") User user, @Param("types") List<ru.urfu.exchangeProject.model.notification.NotificationType> types);
+
     @Query("""
             SELECT n FROM Notification n
             WHERE n.user = :user

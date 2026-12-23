@@ -19,7 +19,11 @@ public interface ChatService {
     Message getLastMessage(Chat chat);
     Chat create(User initiator, User recipient, Lot lot, Offer offer, String messageText);
     void createMessage(Chat chat, User user, String text);
+    Message send(Chat chat, User user, String text, List<org.springframework.web.multipart.MultipartFile> photos);
+    Chat createWithPhotos(User initiator, User recipient, Lot lot, String text, List<org.springframework.web.multipart.MultipartFile> photos);
     void readMessage(Message message);
     void archive(Chat chat);
+    boolean canSendMessages(Chat chat);
+    void createLotUpdatedMessage(Chat chat, Lot lot);
     void readMessages(Long chatId, List<Long> messageIds, User user);
 }

@@ -20,6 +20,9 @@ public record UserResponse(
         boolean emailConfirmed,
         UserStatus status,
         Instant createdAt,
-        Role role
+        Role role,
+        @JsonProperty("frozen_reason") String frozenReason,
+        @JsonProperty("frozen_at") Instant frozenAt,
+        @JsonProperty("frozen_by_id") Long frozenById
 ) {
 }

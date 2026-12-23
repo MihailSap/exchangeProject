@@ -21,7 +21,10 @@ public class UserMapper {
                 user.isEmailConfirmed(),
                 user.getStatus(),
                 user.getCreatedAt(),
-                user.getRole()
+                user.getRole(),
+                user.getFrozenReason(),
+                user.getFrozenAt(),
+                user.getFrozenById()
         );
     }
 
@@ -47,7 +50,9 @@ public class UserMapper {
                 user.getStatus(),
                 reviewStatistics,
                 user.getCreatedAt(),
-                user.getRole()
+                user.getRole(),
+                user.getFrozenReason(),
+                user.getFrozenAt()
         );
     }
 

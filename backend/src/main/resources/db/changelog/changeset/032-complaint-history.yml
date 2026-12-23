@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: 032-complaint-history
+      author: exchange
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE complaints ADD COLUMN applied_actions TEXT;
+              ALTER TABLE complaints ADD COLUMN message_snapshot TEXT;
+              UPDATE complaints c SET message_snapshot = m.text FROM messages m WHERE c.target_message_id = m.id;
+              CREATE INDEX idx_complaints_queue ON complaints(target_type, status, created_at, id);

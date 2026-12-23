@@ -15,8 +15,8 @@ import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
 import { Loading } from "@/src/shared/ui/loading";
 import { SiteHeader, SiteFooter } from "@/src/widgets/site-chrome";
 
-export function LotEditorPage({ id, fixture = false }: { id?: number; fixture?: boolean }) {
-  const { lot, loaded, error, retry, user, router } = useLot(id, true, undefined, fixture);
+export function LotEditorPage({ id }: { id?: number }) {
+  const { lot, loaded, error, retry, user, router } = useLot(id, true);
   const [submittedLot, setSubmittedLot] = useState<Lot | null>(null);
   useEffect(() => {
     document.title = submittedLot

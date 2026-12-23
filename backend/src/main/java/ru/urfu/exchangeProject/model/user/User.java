@@ -30,6 +30,9 @@ public class User extends BaseEntity {
     private UserStatus status;
     private String frozenReason;
     private Instant frozenAt;
+    private Long frozenById;
+    public Long getFrozenById() { return frozenById; }
+    public void setFrozenById(Long frozenById) { this.frozenById = frozenById; }
     private Instant createdAt;
     private Instant updatedAt;
     private Instant deletedAt;

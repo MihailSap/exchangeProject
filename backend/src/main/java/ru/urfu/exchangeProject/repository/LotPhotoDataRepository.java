@@ -6,4 +6,5 @@ import ru.urfu.exchangeProject.model.lot.LotPhoto;
 
 @Repository
 public interface LotPhotoDataRepository extends JpaRepository<LotPhoto, Long> {
+    java.util.Optional<LotPhoto> findByName(String name);
 }

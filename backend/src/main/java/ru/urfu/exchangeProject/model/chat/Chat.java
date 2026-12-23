@@ -30,6 +30,9 @@ public class Chat extends BaseEntity {
     private List<Message> messages = new ArrayList<>();
     private Instant createdAt;
     private Instant archivedAt;
+    private Instant lastActivityAt;
+    public Instant getLastActivityAt() { return lastActivityAt; }
+    public void setLastActivityAt(Instant lastActivityAt) { this.lastActivityAt = lastActivityAt; }
 
     public User getInitiator() {
         return initiator;

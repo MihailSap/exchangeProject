@@ -52,6 +52,27 @@ public class ReviewServiceImpl implements ReviewService {
 
     @Transactional(readOnly = true)
     @Override
+    public Page<Review> getWrittenReviews(Long authorId, Pageable pageable) {
+        return reviewRepository.findAllByAuthor_Id(authorId, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public java.util.Map<Integer, Long> getDistribution(Long recipientId) {
+        java.util.Map<Integer, Long> counts = new java.util.LinkedHashMap<>();
+        for (int rating = 1; rating <= 5; rating++) counts.put(rating, 0L);
+        reviewRepository.countRatings(recipientId).forEach(item -> counts.put(item.getRating().intValue(), item.getCount()));
+        return counts;
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Long getReviewId(Long authorId, Long offerId) {
+        return reviewRepository.findByAuthor_IdAndOffer_Id(authorId, offerId).map(Review::getId).orElse(null);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
     public boolean getByAuthorIdAndOfferId(Long authorId, Long offerId){
         return reviewRepository.existsByAuthor_IdAndOffer_Id(authorId, offerId);
     }
@@ -83,7 +104,11 @@ public class ReviewServiceImpl implements ReviewService {
         review.setRecipient(reviewRecipient);
         review.setOffer(offer);
         review.setRating(reviewCreateRequest.rating());
-        review.setLot(offer.getTargetLot());
+        java.util.List<ru.urfu.exchangeProject.model.lot.Lot> received = authenticatedUser.getId().equals(offer.getInitiator().getId())
+                ? java.util.List.of(offer.getTargetLot())
+                : offer.getItems().stream().map(ru.urfu.exchangeProject.model.offer.OfferItem::getLot).toList();
+        review.setLot(received.get(0));
+        review.setLots(new java.util.ArrayList<>(received));
 
         String text = reviewCreateRequest.text();
         review.setText(text != null && !text.isBlank() ? text.trim() : null);
@@ -93,16 +118,17 @@ public class ReviewServiceImpl implements ReviewService {
         review.setUpdatedAt(now);
         review.setLockedAt(now.plus(Duration.ofHours(24)));
 
+        Review saved = reviewRepository.save(review);
         notificationService.create(
                 reviewRecipient,
                 NotificationType.NEW_REVIEW,
                 NotificationPriority.IMPORTANT,
                 "На Вас оставили новый отзыв",
                 "На Вас оставили новый отзыв",
-                null
+                "/users/" + reviewRecipient.getId() + "#review-" + saved.getId()
         );
 
-        return reviewRepository.save(review);
+        return saved;
     }
 
     @Transactional

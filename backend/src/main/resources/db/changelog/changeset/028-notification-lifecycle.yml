@@ -1,0 +1,14 @@
+databaseChangeLog:
+  - changeSet:
+      id: 028-notification-lifecycle
+      author: exchange
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE notifications ADD COLUMN acknowledged_at TIMESTAMP WITH TIME ZONE;
+              ALTER TABLE notifications ADD COLUMN group_key VARCHAR(255);
+              ALTER TABLE notifications ADD COLUMN group_count INTEGER NOT NULL DEFAULT 1;
+              UPDATE notifications SET expires_at = created_at + INTERVAL '7 days' WHERE expires_at IS NULL AND (type IS NULL OR type NOT IN ('MODERATOR_WARNING', 'MODERATOR_ALARM'));
+              UPDATE notifications SET expires_at = NULL WHERE type IN ('MODERATOR_WARNING', 'MODERATOR_ALARM');
+              CREATE INDEX idx_notifications_expiry ON notifications(expires_at);
+              CREATE INDEX idx_notifications_group ON notifications(user_id, group_key, is_read);

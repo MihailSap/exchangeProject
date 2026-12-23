@@ -12,6 +12,11 @@ public record ReviewResponse(
         String text,
         Instant createdAt,
         Instant updatedAt,
-        Instant lockedAt
+        Instant lockedAt,
+        String authorName,
+        String recipientName,
+        java.util.List<LotRef> lots,
+        java.util.List<ReviewCommentResponse> comments
 ) {
+    public record LotRef(Long id, String title) {}
 }

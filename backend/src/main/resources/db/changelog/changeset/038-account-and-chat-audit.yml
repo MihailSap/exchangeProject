@@ -1,0 +1,12 @@
+databaseChangeLog:
+  - changeSet:
+      id: 038-account-and-chat-audit
+      author: exchange
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE users ADD COLUMN frozen_by_id BIGINT;
+              ALTER TABLE chats ADD COLUMN last_activity_at TIMESTAMP WITH TIME ZONE;
+              UPDATE chats c SET last_activity_at = COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.chat_id = c.id), c.created_at);
+              CREATE INDEX idx_chats_initiator_activity ON chats(initiator_id, last_activity_at DESC, id DESC);
+              CREATE INDEX idx_chats_recipient_activity ON chats(recipient_id, last_activity_at DESC, id DESC);

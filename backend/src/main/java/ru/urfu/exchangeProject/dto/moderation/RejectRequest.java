@@ -8,6 +8,7 @@ public record RejectRequest(
         @NotNull
         @NotBlank
         @Size(max = 100_000)
-        String reason
+        String reason,
+        Long revision
 ) {
 }

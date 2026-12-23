@@ -39,7 +39,7 @@ public class LotMapper {
                 lot.getType(),
                 lot.getDeliveryMethod(),
                 lot.getEstimatedCost(),
-                categoryMapper.mapToCategoryShortResponse(lot.getCategory()),
+                lot.getCategory() == null ? null : categoryMapper.mapToCategoryShortResponse(lot.getCategory()),
                 lot.getRegion(),
                 mapToLotPhotoDataResponses(lot.getLotPhotoDataList()),
                 userMapper.mapToUserShortResponse(lot.getUser(), reviewStatistics),
@@ -47,13 +47,14 @@ public class LotMapper {
                 lot.getStatus(),
                 lot.getPublishedAt(),
                 lot.getExpiresAt(),
-                lot.getStatus().equals(LotStatus.REJECTED) ? lot.getRejectReason() : null
+                (lot.getStatus() == LotStatus.REJECTED || lot.getStatus() == LotStatus.HIDDEN) ? lot.getRejectReason() : null,
+                lot.getRevision()
         );
     }
 
     private List<LotPhotoDataResponse> mapToLotPhotoDataResponses(List<LotPhoto> lotPhotoList) {
         return lotPhotoList.stream()
-                .sorted(Comparator.comparing(LotPhoto::getId))
+                .sorted(Comparator.comparing(LotPhoto::getPosition, Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(LotPhoto::getId))
                 .map(this::mapToLotPhotoDataResponse)
                 .toList();
     }

@@ -12,6 +12,17 @@ import ru.urfu.exchangeProject.model.review.Review;
 @Repository
 public interface ReviewRepository extends JpaRepository<Review, Long> {
 
+    java.util.Optional<Review> findByAuthor_IdAndOffer_Id(Long authorId, Long offerId);
+    Page<Review> findAllByAuthor_Id(Long authorId, Pageable pageable);
+
+    @Query("select r.rating as rating, count(r.id) as count from Review r where r.recipient.id = :id group by r.rating")
+    java.util.List<RatingCount> countRatings(@Param("id") Long id);
+
+    interface RatingCount {
+        Short getRating();
+        Long getCount();
+    }
+
     boolean existsByAuthor_IdAndOffer_Id(Long authorId, Long offerId);
 
     @Query("""

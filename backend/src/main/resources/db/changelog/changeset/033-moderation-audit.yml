@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - changeSet:
+      id: 033-moderation-audit
+      author: exchange
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE moderation_decisions (id BIGSERIAL PRIMARY KEY, action VARCHAR(255) NOT NULL, target TEXT NOT NULL, target_id BIGINT, href VARCHAR(500), reason TEXT, moderator VARCHAR(255) NOT NULL, moderator_id BIGINT NOT NULL, created_at TIMESTAMP WITH TIME ZONE NOT NULL);
+              CREATE INDEX idx_moderation_decisions_date ON moderation_decisions(created_at, id);

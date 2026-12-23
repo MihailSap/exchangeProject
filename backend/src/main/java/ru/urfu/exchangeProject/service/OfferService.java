@@ -22,7 +22,13 @@ public interface OfferService {
             Pageable pageable
     );
 
+    java.util.Map<String, Long> getCounts(long userId);
+
     Offer getById(Long id);
+
+    Offer getForUpdate(Long id);
+
+    Offer view(Offer offer, User user);
 
     Offer create(
             User initiator,
@@ -31,7 +37,7 @@ public interface OfferService {
             String message
     ) throws LotNotFoundException;
 
-    Offer accept(Offer offer, long recipientId);
+    Offer accept(Offer offer, long recipientId) throws LotNotFoundException;
 
     Offer reject(Offer offer);
 
@@ -40,6 +46,8 @@ public interface OfferService {
     Offer fail(Offer offer);
 
     Offer complete(Offer offer, User authenticatedUser);
+
+    void rejectPendingOffersForLot(Lot lot);
 
     void rejectOffersByLotAndDeleteLot(Lot lot, List<OfferItem> offerItems, List<Offer> offersAsTarget);
 

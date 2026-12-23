@@ -19,9 +19,11 @@ export type Offer = {
   closedAt?: string;
 };
 
-export type OfferReference = { id: number; label: string };
+export type OfferReference = { id: number; label: string; image?: string; cost?: number; category?: string; region?: string };
 export type ServerOffer = Offer & {
   server: {
+    myReviewId?: number | null;
+    chatId?: number;
     initiator: OfferReference;
     recipient: OfferReference;
     target: OfferReference;
@@ -52,16 +54,6 @@ export function offerPath(id: number | string, status: OfferStatus): string {
   const stage = offerStage(status);
 
   return stage === "pending" ? `/offers/${id}` : `/offers/${id}/${stage}`;
-}
-
-export function localOfferPath(id: number, status: OfferStatus): string {
-  return offerPath(`o-${id}`, status);
-}
-
-export function readLocalOfferId(segment: string): number | null {
-  const id = Number(segment.slice(2));
-
-  return /^o-[1-9]\d*$/.test(segment) && Number.isSafeInteger(id) ? id : null;
 }
 
 export function offerReferenceLinks(offer: Offer, viewerId: number) {

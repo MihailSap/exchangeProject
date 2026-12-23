@@ -52,27 +52,9 @@ export async function getNotificationPage(page: number) {
     typeof unreadCount !== "number" || !Number.isSafeInteger(unreadCount) || unreadCount < 0)
     throw new ApiError("Сервер вернул некорректный список уведомлений.", 502);
 
-  const items = payload.data.map((value: unknown): ServerNotification => {
-    if (!isRecord(value) || typeof value.id !== "number" || !Number.isSafeInteger(value.id) || value.id < 1 ||
-      typeof value.created_at !== "string" || !Number.isFinite(Date.parse(value.created_at)) ||
-      typeof value.is_read !== "boolean")
-      throw new ApiError("Сервер вернул некорректное уведомление.", 502);
+  const items = payload.data.map(parseNotification);
 
-    return {
-      id: String(value.id),
-      serverId: value.id,
-      type: normalizeServerNotificationType(value.type),
-      createdAt: value.created_at,
-      unread: !value.is_read,
-      title: isNonEmptyString(value.title) ? value.title : "Уведомление",
-      text: typeof value.text === "string" ? value.text : "",
-      href: typeof value.link === "string" ? value.link : null,
-      acknowledged: typeof value.acknowledged === "boolean" ? value.acknowledged : undefined,
-      priority: typeof value.priority === "string" ? value.priority.toUpperCase() : undefined,
-    };
-  });
-
-  return { items, unreadCount, hasMore: items.length === perPage };
+  return { items, unreadCount, hasMore: isRecord(payload.meta) && typeof payload.meta.has_more === "boolean" ? payload.meta.has_more : items.length === perPage };
 }
 
 export async function readServerNotifications(id?: number): Promise<void> {
@@ -82,4 +64,39 @@ export async function readServerNotifications(id?: number): Promise<void> {
     body: id === undefined ? { all: true } : { notification_ids: [id] },
     fallbackMessage: "Не удалось отметить уведомления прочитанными.",
   });
+}
+
+function parseNotification(value: unknown): ServerNotification {
+  if (!isRecord(value) || typeof value.id !== "number" || !Number.isSafeInteger(value.id) || value.id < 1 ||
+    typeof value.created_at !== "string" || !Number.isFinite(Date.parse(value.created_at)) ||
+    typeof value.is_read !== "boolean")
+    throw new ApiError("Сервер вернул некорректное уведомление.", 502);
+
+  return {
+    id: String(value.id),
+    serverId: value.id,
+    type: normalizeServerNotificationType(value.type),
+    createdAt: value.created_at,
+    unread: !value.is_read,
+    title: isNonEmptyString(value.title) ? value.title : "Уведомление",
+    text: typeof value.text === "string" ? value.text : "",
+    href: typeof value.link === "string" ? value.link : null,
+    acknowledged: typeof value.acknowledged === "boolean" ? value.acknowledged : undefined,
+    priority: typeof value.priority === "string" ? value.priority.toUpperCase() : undefined,
+  };
+}
+
+export async function getPendingWarnings(): Promise<ServerNotification[]> {
+  const payload = await apiRequest("/notifications/warnings/pending", { authenticated: true, cache: "no-store", fallbackMessage: "Не удалось загрузить предупреждения." });
+  if (!isRecord(payload) || !Array.isArray(payload.data)) throw new ApiError("Сервер вернул некорректные предупреждения.", 502);
+
+  return payload.data.map(parseNotification);
+}
+
+export async function removeServerNotification(id?: number): Promise<void> {
+  await apiRequest(id === undefined ? "/notifications" : `/notifications/${id}`, { method: "DELETE", authenticated: true, fallbackMessage: "Не удалось удалить уведомления." });
+}
+
+export async function acknowledgeServerWarning(id: number): Promise<void> {
+  await apiRequest(`/notifications/${id}/acknowledge`, { method: "POST", authenticated: true, fallbackMessage: "Не удалось подтвердить ознакомление." });
 }

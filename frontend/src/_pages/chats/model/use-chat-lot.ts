@@ -5,45 +5,33 @@ import { discussionForLot } from "./chat-lot";
 
 import type { Chat } from "@/src/entities/chat";
 
-import { getChatLot, updateChatLot } from "@/src/entities/chat";
+import { findChatByLot } from "@/src/entities/chat";
 import { getLot } from "@/src/entities/lot";
 import { ApiError } from "@/src/shared/api/client";
-import { useToast } from "@/src/shared/ui/toast/ToastProvider";
 
-export function useChatLot(account: number, lotId: string | null, existing: Chat | undefined) {
+export function useChatLot(account: number, lotId: string | null) {
   const router = useRouter();
-  const { notify } = useToast();
   const [result, setResult] = useState<{ key: string; chat?: Chat; error?: string }>();
   const [attempt, setAttempt] = useState(0);
-  const knownId = existing?.id;
-
   useEffect(() => {
-    if (!lotId || knownId) return;
+    if (!lotId) return;
+
+    if (!/^[1-9]\d*$/.test(lotId)) {
+      router.replace("/");
+
+      return;
+    }
 
     let active = true;
     void (async () => {
-      const fixture = getChatLot(lotId);
-      if (fixture) {
-        const { lot, partner } = fixture;
-        if (lot.status !== "ACTIVE") {
-          router.replace("/");
-
-          return;
-        }
-
-        setResult({ key: lotId, chat: { id: `lot-${lotId}-${partner.id}`, lot, partner, messages: [], readThrough: 0 } });
+      const existing = await findChatByLot(lotId, account);
+      if (existing) {
+        if (active) setResult({ key: lotId, chat: existing });
 
         return;
       }
 
-      const numericId = Number(lotId);
-      if (!/^[1-9]\d*$/.test(lotId) || !Number.isSafeInteger(numericId)) {
-        router.replace("/");
-
-        return;
-      }
-
-      const lot = await getLot(numericId);
+      const lot = await getLot(Number(lotId));
       if (!active) return;
 
       if (lot.owner.id === account || lot.status !== "ACTIVE") {
@@ -52,70 +40,18 @@ export function useChatLot(account: number, lotId: string | null, existing: Chat
         return;
       }
 
-      const chat = discussionForLot(lot);
-      setResult({ key: lotId, chat });
-    })().catch((cause: unknown) => {
+      setResult({ key: lotId, chat: discussionForLot(lot) });
+    })().catch((failure: unknown) => {
       if (!active) return;
 
-      if (cause instanceof ApiError && [401, 403, 404].includes(cause.status))
-        router.replace(cause.status === 401 ? "/login" : "/");
-      else {
-        const error = cause instanceof Error ? cause.message : "Не удалось открыть лот.";
-        setResult({ key: lotId, error });
-        notify({ kind: "error", title: error });
-      }
+      if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) router.replace(failure.status === 401 ? "/login" : "/");
+      else setResult({ key: lotId, error: failure instanceof Error ? failure.message : "Не удалось открыть лот" });
     });
 
     return () => {
       active = false;
     };
-  }, [account, lotId, knownId, router, notify, attempt]);
+  }, [account, lotId, router, attempt]);
 
-  return {
-    result: result?.key === lotId ? result : undefined,
-    retry: () => {
-      setResult(undefined);
-      setAttempt((value) => value + 1);
-    },
-  };
-}
-
-export function useChatLotUpdates(account: number, chat: Chat | undefined) {
-  const { notify } = useToast();
-  const id = chat?.id;
-  const lotId = chat?.lot.id;
-
-  useEffect(() => {
-    if (!id || !lotId || !/^[1-9]\d*$/.test(lotId)) return;
-
-    const chatId = id;
-    const targetId = lotId;
-    let active = true;
-
-    function refresh() {
-      void getLot(Number(targetId), { fresh: true }).then((lot) => {
-        if (active) return updateChatLot(account, chatId, discussionForLot(lot).lot);
-
-        return undefined;
-      }).catch((cause: unknown) => {
-        if (!active) return;
-
-        if (cause instanceof ApiError && cause.status === 404) {
-          void updateChatLot(account, chatId, null).catch(() => {
-            if (active) notify({ kind: "error", title: "Не удалось обновить состояние лота." });
-          });
-        } else if (!(cause instanceof ApiError && cause.status === 403)) {
-          notify({ kind: "error", title: cause instanceof Error ? cause.message : "Не удалось обновить состояние лота." });
-        }
-      });
-    }
-
-    refresh();
-    window.addEventListener("focus", refresh);
-
-    return () => {
-      active = false;
-      window.removeEventListener("focus", refresh);
-    };
-  }, [account, id, lotId, notify]);
+  return { result: result?.key === lotId ? result : undefined, retry: () => setAttempt((value) => value + 1) };
 }

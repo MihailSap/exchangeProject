@@ -15,6 +15,10 @@ public class LotPhoto extends BaseEntity {
     private Lot lot;
     private Instant createdAt;
 
+    private Integer position;
+    public Integer getPosition() { return position; }
+    public void setPosition(Integer position) { this.position = position; }
+
     public String getName() {
         return name;
     }

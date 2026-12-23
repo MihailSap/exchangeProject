@@ -1,0 +1,20 @@
+databaseChangeLog:
+  - changeSet:
+      id: 027-offer-chat-history
+      author: exchange
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE offers ADD COLUMN chat_id BIGINT REFERENCES chats(id);
+              ALTER TABLE offers ADD COLUMN closed_at TIMESTAMP WITH TIME ZONE;
+              UPDATE offers o SET chat_id = c.id FROM chats c WHERE c.offer_id = o.id;
+              UPDATE offers o SET chat_id = (SELECT MIN(c.id) FROM chats c WHERE c.lot_id = o.target_lot_id AND ((c.initiator_id = o.initiator_id AND c.recipient_id = o.recipient_id) OR (c.initiator_id = o.recipient_id AND c.recipient_id = o.initiator_id))) WHERE o.chat_id IS NULL;
+              CREATE TEMP TABLE chat_merge ON COMMIT DROP AS SELECT id, MIN(id) OVER (PARTITION BY LEAST(initiator_id, recipient_id), GREATEST(initiator_id, recipient_id), lot_id) AS keep_id FROM chats;
+              UPDATE messages m SET chat_id = c.keep_id FROM chat_merge c WHERE m.chat_id = c.id AND c.id <> c.keep_id;
+              UPDATE offers o SET chat_id = c.keep_id FROM chat_merge c WHERE o.chat_id = c.id AND c.id <> c.keep_id;
+              DELETE FROM chats c USING chat_merge m WHERE c.id = m.id AND m.id <> m.keep_id;
+              UPDATE chats c SET offer_id = NULL;
+              UPDATE chats c SET offer_id = (SELECT o.id FROM offers o WHERE o.chat_id = c.id ORDER BY CASE WHEN o.status IN ('ACCEPTED','HALF_COMPLETED') THEN 0 WHEN o.status IN ('SENT','VIEWED') THEN 1 ELSE 2 END, o.created_at DESC, o.id DESC LIMIT 1);
+              CREATE UNIQUE INDEX uq_chat_participants_lot ON chats (LEAST(initiator_id, recipient_id), GREATEST(initiator_id, recipient_id), lot_id);
+              CREATE INDEX idx_offers_chat ON offers(chat_id);
+              UPDATE offers SET closed_at = COALESCE(completed_at, responded_at) WHERE status IN ('COMPLETED', 'CANCELLED', 'REJECTED');

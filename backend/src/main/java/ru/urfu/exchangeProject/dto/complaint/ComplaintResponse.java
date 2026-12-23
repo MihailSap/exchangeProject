@@ -30,7 +30,8 @@ public record ComplaintResponse(
             Instant processedAt,
             UserInfo moderator,
             ComplaintModeratorDecision moderatorDecision,
-            String moderatorComment
+            String moderatorComment,
+            List<String> appliedActions
     ) {
     }
 
@@ -58,7 +59,8 @@ public record ComplaintResponse(
             Instant createdAt,
             Instant editedAt,
             UserInfo author,
-            ChatInfo chat
+            ChatInfo chat,
+            List<AttachmentInfo> photos
     ) {
     }
 
@@ -80,7 +82,9 @@ public record ComplaintResponse(
     public record Meta(
             int page,
             int perPage,
-            long total
+            long total,
+            java.util.Map<String, Long> typeCounts,
+            java.util.Map<String, Long> pendingCounts
     ) {
     }
 }

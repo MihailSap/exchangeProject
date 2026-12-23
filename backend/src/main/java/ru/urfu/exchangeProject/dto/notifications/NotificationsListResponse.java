@@ -10,7 +10,9 @@ public record NotificationsListResponse(
 ) {
     public record Meta(
             @JsonProperty("unread_count")
-            long unreadCount
+            long unreadCount,
+            long total,
+            @JsonProperty("has_more") boolean hasMore
     ) {
     }
 }

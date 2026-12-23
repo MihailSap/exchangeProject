@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 
 import styles from "./LotCard.module.scss";
-import { LOT_STATUS_LABELS } from "../model/demo-data";
+import { LOT_STATUS_LABELS } from "../model/profile-display";
 
 import type { Lot } from "@/src/entities/lot";
 
@@ -20,7 +20,7 @@ export function LotCard({
   canManage,
   onAction,
   eager = false,
-  path = getLotPath(lot),
+  path = lot.status === "DRAFT" ? `${getLotPath(lot)}/edit` : getLotPath(lot),
 }: {
   lot: Lot;
   eager?: boolean;
@@ -57,16 +57,16 @@ export function LotCard({
       </Link>
       <div className={styles.copy}>
         <Link className={styles.title} href={path}>
-          {lot.title}
+          {lot.title || "Без названия"}
         </Link>
         <p>
-          {lot.category.name} · {lot.region}
+          {lot.category?.name ?? "Категория не выбрана"} · {lot.region}
         </p>
-        <strong>{lot.estimated_cost.toLocaleString("ru-RU")} ₽</strong>
+        <strong>{lot.estimated_cost === null ? "Стоимость не указана" : `${lot.estimated_cost.toLocaleString("ru-RU")} ₽`}</strong>
         <span className={`${styles.status} ${styles[lot.status]}`}>
           {LOT_STATUS_LABELS[lot.status]}
         </span>
-        {own && lot.status === "REJECTED" && lot.reject_reason && <p className={styles.rejection}>{lot.reject_reason}</p>}
+        {own && ["REJECTED", "HIDDEN"].includes(lot.status) && lot.reject_reason && <p className={styles.rejection}>{lot.reject_reason}</p>}
       </div>
       <div className={styles.actions}>
         {own ? (

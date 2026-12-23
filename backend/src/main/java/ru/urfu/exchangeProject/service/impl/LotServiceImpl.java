@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import ru.urfu.exchangeProject.dto.lot.LotCreateRequest;
+import ru.urfu.exchangeProject.dto.lot.LotDraftRequest;
+import org.springframework.scheduling.annotation.Scheduled;
 import ru.urfu.exchangeProject.dto.lot.LotUpdateRequest;
 import ru.urfu.exchangeProject.dto.lot.want.WantCreateRequest;
 import ru.urfu.exchangeProject.exception.customEx.news.*;
@@ -37,6 +39,8 @@ public class LotServiceImpl implements LotService {
     private final LotPhotoService lotPhotoService;
     private final WantService wantService;
     private final NotificationService notificationService;
+    private final ChatService chatService;
+    private final ru.urfu.exchangeProject.repository.UserRepository users;
 
     @Autowired
     public LotServiceImpl(
@@ -44,13 +48,15 @@ public class LotServiceImpl implements LotService {
             CategoryService categoryService,
             LotPhotoService lotPhotoService,
             WantService wantService,
-            NotificationService notificationService
+            NotificationService notificationService, ChatService chatService, ru.urfu.exchangeProject.repository.UserRepository users
     ) {
         this.lotRepository = lotRepository;
         this.categoryService = categoryService;
         this.lotPhotoService = lotPhotoService;
         this.wantService = wantService;
         this.notificationService = notificationService;
+        this.chatService = chatService;
+        this.users = users;
     }
 
     @Transactional(readOnly = true)
@@ -104,6 +110,12 @@ public class LotServiceImpl implements LotService {
         }
 
         return similarLots;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public Lot getForUpdate(long id) throws LotNotFoundException {
+        return lotRepository.findForUpdate(id).orElseThrow(() -> new LotNotFoundException("Лот не найден"));
     }
 
     @Transactional(readOnly = true)
@@ -191,6 +203,11 @@ public class LotServiceImpl implements LotService {
             );
         }
 
+        if (!Boolean.TRUE.equals(isMine)) {
+            statuses = statuses == null || statuses.isEmpty() || statuses.contains(LotStatus.ACTIVE)
+                    ? List.of(LotStatus.ACTIVE) : List.of();
+            if (statuses.isEmpty()) return Page.empty(pageable);
+        }
         boolean filterByStatus = statuses != null && !statuses.isEmpty();
 
         List<LotStatus> statusesForQuery = filterByStatus
@@ -257,7 +274,115 @@ public class LotServiceImpl implements LotService {
         }
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public Lot saveDraft(Lot draft, LotDraftRequest request, User user) throws CategoryNotFound {
+        if (draft == null && request.draftKey() != null) {
+            if (!request.draftKey().matches("[a-zA-Z0-9-]{1,100}")) throw new BadRequestException();
+            users.findForUpdate(user.getId());
+            draft = lotRepository.findByUser_IdAndDraftKey(user.getId(), request.draftKey()).orElse(null);
+            if (draft != null) {
+                if (draft.getStatus() != LotStatus.DRAFT) throw new LotConflictException();
+                return draft;
+            }
+        }
+        if (draft == null) {
+            draft = new Lot();
+            draft.setDraftKey(request.draftKey());
+            draft.setUser(user);
+            draft.setCreatedAt(Instant.now());
+            draft.setStatus(LotStatus.DRAFT);
+        } else if (draft.getStatus() != LotStatus.DRAFT || !draft.getUser().getId().equals(user.getId())) {
+            throw new LotConflictException();
+        }
+        draft.setTitle(request.title() == null ? "" : request.title());
+        draft.setDescription(request.description() == null ? "" : request.description());
+        draft.setRegion(request.region() == null ? "" : request.region());
+        draft.setType(request.type() == null ? LotType.PRODUCT : request.type());
+        draft.setDeliveryMethod(request.deliveryMethod() == null ? DeliveryMethod.BOTH : request.deliveryMethod());
+        draft.setEstimatedCost(request.estimatedCost());
+        if (request.categoryId() != null) {
+            Category category = categoryService.findById(request.categoryId());
+            validateCategoryIsActive(category);
+            draft.setCategory(category);
+        } else draft.setCategory(null);
+        draft.setUpdatedAt(Instant.now());
+        lotRepository.save(draft);
+        List<Long> keep = request.photoIds() == null ? List.of() : request.photoIds();
+        List<MultipartFile> photos = request.photos() == null ? List.of() : request.photos();
+        if (keep.size() + photos.size() > 10 || new HashSet<>(keep).size() != keep.size()
+                || !draft.getLotPhotoDataList().stream().map(LotPhoto::getId).toList().containsAll(keep)) throw new BadRequestException();
+        for (LotPhoto photo : new ArrayList<>(draft.getLotPhotoDataList())) {
+            if (!keep.contains(photo.getId())) {
+                draft.getLotPhotoDataList().remove(photo);
+                lotPhotoService.delete(photo);
+            }
+        }
+        List<LotPhoto> uploaded = new ArrayList<>();
+        for (MultipartFile photo : photos) uploaded.add(lotPhotoService.create(draft, photo));
+        List<Long> order = request.photoOrder();
+        if (order != null) {
+            if (order.size() != keep.size() + uploaded.size() || order.stream().filter(id -> id == 0).count() != uploaded.size()
+                    || !new HashSet<>(order.stream().filter(id -> id != 0).toList()).equals(new HashSet<>(keep))) throw new BadRequestException();
+            Iterator<LotPhoto> newcomers = uploaded.iterator();
+            for (int position = 0; position < order.size(); position++) {
+                Long id = order.get(position);
+                LotPhoto photo = id == 0 ? newcomers.next() : draft.getLotPhotoDataList().stream().filter(item -> item.getId().equals(id)).findFirst().orElseThrow(BadRequestException::new);
+                photo.setPosition(position);
+            }
+        }
+        for (Want want : new ArrayList<>(draft.getWants())) {
+            draft.getWants().remove(want);
+            wantService.delete(want);
+        }
+        createWantsForLot(request.wants(), draft);
+        return lotRepository.saveAndFlush(draft);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public Lot submitDraft(Lot draft) {
+        if (draft.getStatus() != LotStatus.DRAFT) throw new LotConflictException();
+        if (draft.getTitle().trim().length() < 3 || draft.getTitle().length() > 120 || draft.getDescription().trim().length() < 10
+                || draft.getDescription().length() > 1000 || draft.getCategory() == null || draft.getRegion().isBlank()
+                || draft.getEstimatedCost() == null || draft.getEstimatedCost().signum() <= 0
+                || draft.getLotPhotoDataList().isEmpty() || draft.getWants().isEmpty()) throw new BadRequestException();
+        validateCategoryIsActive(draft.getCategory());
+        for (Want want : draft.getWants()) {
+            if (want.getCategory() != null) validateCategoryIsActive(want.getCategory());
+        }
+        draft.setStatus(LotStatus.MODERATION);
+        draft.setUpdatedAt(Instant.now());
+        return lotRepository.saveAndFlush(draft);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public Lot hide(Lot lot, String reason) {
+        if (lot.getStatus() == LotStatus.DELETED || lot.getStatus() == LotStatus.COMPLETED || lot.getStatus() == LotStatus.IN_EXCHANGE) throw new LotConflictException();
+        lot.setStatus(LotStatus.HIDDEN);
+        lot.setRejectReason(reason);
+        notificationService.create(lot.getUser(), NotificationType.REJECT_LOT_MODERATOR, NotificationPriority.CRITICAL, "Лот скрыт модератором", reason, "/lots/" + lot.getId());
+        return lotRepository.save(lot);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    @Scheduled(fixedDelay = 60000)
+    public void archiveDueLots() {
+        Instant now = Instant.now();
+        for (Lot lot : lotRepository.findDueForArchive(LotStatus.ACTIVE, now.plus(3, ChronoUnit.DAYS), now)) {
+            if (!lot.getExpiresAt().isAfter(now)) {
+                lot.setStatus(LotStatus.ARCHIVED);
+                lot.setArchivedAt(now);
+            } else if (lot.getArchiveReminderAt() == null) {
+                lot.setArchiveReminderAt(now);
+                notificationService.create(lot.getUser(), NotificationType.LOT_ARCHIVED, NotificationPriority.INFO,
+                        "Лот будет архивирован через 3 дня", "Лот " + lot.getTitle() + " будет архивирован через 3 дня.", "/lots/" + lot.getId());
+            }
+        }
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Lot create(
             LotCreateRequest lotCreateRequest,
@@ -295,10 +420,10 @@ public class LotServiceImpl implements LotService {
 
         createWantsForLot(lotCreateRequest.wants(), lot);
 
-        return lotRepository.save(lot);
+        return lotRepository.saveAndFlush(lot);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Lot update(
             LotUpdateRequest lotUpdateRequest,
@@ -356,27 +481,20 @@ public class LotServiceImpl implements LotService {
         lot.setStatus(LotStatus.MODERATION);
         lot.setUpdatedAt(Instant.now());
 
-        for(Offer offer : lot.getOffersAsTarget()){
-            notificationService.create(
-                    offer.getInitiator(),
-                    NotificationType.LOT_UPDATED,
-                    NotificationPriority.IMPORTANT,
-                    "Лот %s обновлен".formatted(lot.getTitle()),
-                    "Лот %s обновлен".formatted(lot.getTitle()),
-                    null
-            );
-        }
+        notifyLotUpdated(lot);
 
-        return lotRepository.save(lot);
+        return lotRepository.saveAndFlush(lot);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Lot republicateLot(Lot lot) {
         lot.setRejectReason(null);
         lot.setStatus(LotStatus.ACTIVE);
         lot.setPublishedAt(Instant.now());
         lot.setExpiresAt(Instant.now().plus(30, ChronoUnit.DAYS));
+        lot.setArchivedAt(null);
+        lot.setArchiveReminderAt(null);
 
         notificationService.create(
                 lot.getUser(),
@@ -384,20 +502,30 @@ public class LotServiceImpl implements LotService {
                 NotificationPriority.INFO,
                 "Лот %s снова активен".formatted(lot.getTitle()),
                 "Лот %s снова активен".formatted(lot.getTitle()),
-                null
+                "/lots/" + lot.getId()
         );
 
-        return lotRepository.save(lot);
+        return lotRepository.saveAndFlush(lot);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Lot softDelete(Lot lot) {
+        if (lot.getStatus() == LotStatus.DRAFT) {
+            for (LotPhoto photo : new ArrayList<>(lot.getLotPhotoDataList())) {
+                lot.getLotPhotoDataList().remove(photo);
+                lotPhotoService.delete(photo);
+            }
+            for (Want want : new ArrayList<>(lot.getWants())) {
+                lot.getWants().remove(want);
+                wantService.delete(want);
+            }
+        }
         lot.setStatus(LotStatus.DELETED);
         return lotRepository.save(lot);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Lot approve(Lot lot){
         lot.setStatus(LotStatus.ACTIVE);
@@ -406,6 +534,8 @@ public class LotServiceImpl implements LotService {
         Instant now = Instant.now();
         lot.setPublishedAt(now);
         lot.setExpiresAt(getExpiresAt(now));
+        lot.setArchivedAt(null);
+        lot.setArchiveReminderAt(null);
 
         notificationService.create(
                 lot.getUser(),
@@ -413,13 +543,13 @@ public class LotServiceImpl implements LotService {
                 NotificationPriority.INFO,
                 "Ваш лот %s опубликован".formatted(lot.getTitle()),
                 "Ваш лот %s опубликован".formatted(lot.getTitle()),
-                null
+                "/lots/" + lot.getId()
         );
 
-        return lotRepository.save(lot);
+        return lotRepository.saveAndFlush(lot);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Lot reject(Lot lot, String rejectReason){
         lot.setStatus(LotStatus.REJECTED);
@@ -432,12 +562,12 @@ public class LotServiceImpl implements LotService {
                 "Ваше объявление было отклонено модератором. Причина: "
                         + rejectReason
                         + ". Вы можете изменить объявление согласно правилам площадки и отправить снова.",
-                null
+                "/lots/" + lot.getId()
         );
         return lotRepository.save(lot);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Lot updateToModeration(Lot lot){
         lot.setStatus(LotStatus.MODERATION);
@@ -445,7 +575,7 @@ public class LotServiceImpl implements LotService {
         return lotRepository.save(lot);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Lot updateToCompleted(Lot lot) {
         lot.setStatus(LotStatus.COMPLETED);
@@ -470,7 +600,7 @@ public class LotServiceImpl implements LotService {
         );
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void deletePhoto(Lot lot, LotPhoto lotPhoto) {
         lot.getLotPhotoDataList().removeIf(
@@ -497,7 +627,7 @@ public class LotServiceImpl implements LotService {
         return counts;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void deleteWant(Lot lot, Want want) {
         lot.getWants().removeIf(
@@ -513,6 +643,21 @@ public class LotServiceImpl implements LotService {
         lot.setStatus(LotStatus.MODERATION);
         lot.setUpdatedAt(Instant.now());
         lotRepository.save(lot);
+        notifyLotUpdated(lot);
+    }
+
+    private void notifyLotUpdated(Lot lot) {
+        Set<Offer> affected = new LinkedHashSet<>(lot.getOffersAsTarget());
+        lot.getOffers().forEach(item -> affected.add(item.getOffer()));
+        Set<Long> notified = new HashSet<>();
+        Set<Long> chats = new HashSet<>();
+        for (Offer offer : affected) {
+            if (offer.getStatus() != ru.urfu.exchangeProject.model.offer.OfferStatus.SENT && offer.getStatus() != ru.urfu.exchangeProject.model.offer.OfferStatus.VIEWED) continue;
+            User other = offer.getInitiator().getId().equals(lot.getUser().getId()) ? offer.getRecipient() : offer.getInitiator();
+            if (offer.getChat() != null && chats.add(offer.getChat().getId())) chatService.createLotUpdatedMessage(offer.getChat(), lot);
+            if (notified.add(other.getId())) notificationService.create(other, NotificationType.LOT_UPDATED, NotificationPriority.IMPORTANT,
+                    "Лот изменён", "Лот «" + lot.getTitle() + "» изменён", offer.getChat() == null ? "/offers/" + offer.getId() : "/chats?chat=" + offer.getChat().getId());
+        }
     }
 
     private Instant getExpiresAt(Instant now){

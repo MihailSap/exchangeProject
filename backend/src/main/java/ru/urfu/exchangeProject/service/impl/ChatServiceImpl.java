@@ -17,6 +17,8 @@ import ru.urfu.exchangeProject.model.notification.NotificationType;
 import ru.urfu.exchangeProject.model.offer.Offer;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.repository.ChatRepository;
+import ru.urfu.exchangeProject.repository.LotRepository;
+import ru.urfu.exchangeProject.model.offer.OfferStatus;
 import ru.urfu.exchangeProject.repository.MessageRepository;
 import ru.urfu.exchangeProject.service.ChatService;
 import ru.urfu.exchangeProject.service.NotificationService;
@@ -28,6 +30,9 @@ import java.util.*;
 public class ChatServiceImpl implements ChatService {
 
     private final ChatRepository chatRepository;
+    private final AccountEvents events;
+    private final ru.urfu.exchangeProject.service.FileService fileService;
+    private final LotRepository lotRepository;
     private final MessageRepository messageRepository;
     private final NotificationService notificationService;
 
@@ -35,14 +40,18 @@ public class ChatServiceImpl implements ChatService {
     public ChatServiceImpl(
             ChatRepository chatRepository,
             MessageRepository messageRepository,
+            LotRepository lotRepository, ru.urfu.exchangeProject.service.FileService fileService, AccountEvents events,
             NotificationService notificationService
     ) {
         this.chatRepository = chatRepository;
+        this.lotRepository = lotRepository;
+        this.fileService = fileService;
+        this.events = events;
         this.messageRepository = messageRepository;
         this.notificationService = notificationService;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void readMessages(Long chatId, List<Long> messageIds, User user) {
         if (messageIds == null || messageIds.isEmpty()
@@ -94,6 +103,8 @@ public class ChatServiceImpl implements ChatService {
 
         if (!messagesToUpdate.isEmpty()) {
             messageRepository.saveAll(messagesToUpdate);
+            events.publish(chat.getInitiator().getId());
+            events.publish(chat.getRecipient().getId());
         }
     }
 
@@ -107,6 +118,10 @@ public class ChatServiceImpl implements ChatService {
         userChats.addAll(initiatorChats);
         userChats.addAll(recipientChats);
 
+        userChats.sort(Comparator.comparing((Chat chat) -> {
+            Message last = getLastMessage(chat);
+            return last == null ? chat.getCreatedAt() : last.getCreatedAt();
+        }).thenComparing(Chat::getId).reversed());
         return userChats;
     }
 
@@ -120,7 +135,8 @@ public class ChatServiceImpl implements ChatService {
     @Transactional(readOnly = true)
     @Override
     public Optional<Chat> getByUsersAndLot(User initiator, User recipient, Lot lot){
-        return chatRepository.findByInitiatorAndRecipientAndLot(initiator, recipient, lot);
+        return chatRepository.findByInitiatorAndRecipientAndLot(initiator, recipient, lot)
+                .or(() -> chatRepository.findByInitiatorAndRecipientAndLot(recipient, initiator, lot));
     }
 
     @Transactional(readOnly = true)
@@ -140,125 +156,146 @@ public class ChatServiceImpl implements ChatService {
     @Transactional(readOnly = true)
     @Override
     public List<Long> getUnreadMessageIds(Chat chat, User user) {
-        return chat.getMessages().stream()
-                .filter(message -> message.getReadAt() == null)
-                .filter(message -> !message.getSender().getId().equals(user.getId()))
-                .map(Message::getId)
-                .toList();
+        return messageRepository.unreadIds(chat.getId(), user.getId());
     }
 
     @Override
     public Message getLastMessage(Chat chat) {
-        return chat.getMessages().stream()
-                .max(Comparator.comparing(Message::getCreatedAt))
-                .orElse(null);
+        return messageRepository.findFirstByChat_IdOrderByCreatedAtDescIdDesc(chat.getId()).orElse(null);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public Chat create(User initiator, User recipient, Lot lot, Offer offer, String messageText){
-        Instant instant = Instant.now();
-
-        Chat chat = new Chat();
-        chat.setInitiator(initiator);
-        chat.setRecipient(recipient);
-        chat.setLot(lot);
-        chat.setOffer(offer);
-        chat.setCreatedAt(instant);
-        chatRepository.save(chat);
-
-        validateCanSendMessages(chat);
-
-        if(messageText != null && !messageText.isBlank()){
-            Message message = new Message();
-            message.setChat(chat);
-            message.setSender(initiator);
-            message.setText(messageText);
-            message.setCreatedAt(instant);
-            messageRepository.save(message);
-
-            chat.setMessages(List.of(message));
-
-            notificationService.create(
-                    chat.getRecipient(),
-                    NotificationType.NEW_MESSAGE,
-                    NotificationPriority.IMPORTANT,
-                    "Пришло новое сообщение",
-                    "Пришло новое сообщение.",
-                    null
-            );
+        Lot locked = lotRepository.findForUpdate(lot.getId()).orElseThrow(() -> new NotFoundException(ErrorCode.CHAT_NOT_FOUND));
+        if (offer == null && (messageText == null || messageText.isBlank() || messageText.length() > 2000)) {
+            throw new BadRequestException();
         }
-
+        Chat chat = getByUsersAndLot(initiator, recipient, locked).orElseGet(() -> {
+            Chat created = new Chat();
+            created.setInitiator(initiator);
+            created.setRecipient(recipient);
+            created.setLot(locked);
+            created.setCreatedAt(Instant.now());
+            created.setLastActivityAt(created.getCreatedAt());
+            return chatRepository.save(created);
+        });
+        if (offer != null) {
+            offer.setChat(chat);
+            if (chat.getOffer() == null || (chat.getOffer().getStatus() != OfferStatus.ACCEPTED
+                    && chat.getOffer().getStatus() != OfferStatus.HALF_COMPLETED)) {
+                chat.setOffer(offer);
+            }
+        }
+        if (locked.getStatus() == LotStatus.ACTIVE) {
+            chat.setArchivedAt(null);
+        }
+        chatRepository.save(chat);
+        if (messageText != null && !messageText.isBlank()) {
+            createMessage(chat, initiator, messageText);
+        }
         return chat;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
-    public void createMessage(Chat chat, User user, String text){
-        validateCanSendMessages(chat);
+    public void createMessage(Chat chat, User user, String text) {
+        send(chat, user, text, List.of());
+    }
 
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public Message send(Chat chat, User user, String text, List<org.springframework.web.multipart.MultipartFile> photos) {
+        chat = chatRepository.findForUpdate(chat.getId()).orElseThrow(() -> new NotFoundException(ErrorCode.CHAT_NOT_FOUND));
+        validateCanSendMessages(chat);
+        if (photos == null) photos = List.of();
+        if ((text == null || text.isBlank()) && photos.isEmpty() || (text != null && text.length() > 2000) || photos.size() > 5) throw new BadRequestException();
+        if (!chat.getInitiator().getId().equals(user.getId()) && !chat.getRecipient().getId().equals(user.getId())) {
+            throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
+        }
         Message message = new Message();
         message.setChat(chat);
         message.setSender(user);
-        message.setText(text);
+        message.setText(text == null ? "" : text.trim());
+        for (org.springframework.web.multipart.MultipartFile photo : photos) message.getPhotos().add(fileService.saveChatImage(photo));
         message.setCreatedAt(Instant.now());
-
-        User recipient;
-        if(user.equals(chat.getRecipient())){
-            recipient = chat.getInitiator();
-        } else {
-            recipient = chat.getRecipient();
-        }
-
-        notificationService.create(
-                recipient,
-                NotificationType.NEW_MESSAGE,
-                NotificationPriority.INFO,
-                "Пришло новое сообщение",
-                "Пришло новое сообщение.",
-                null
-        );
         messageRepository.save(message);
+        chat.setLastActivityAt(message.getCreatedAt());
+        chatRepository.save(chat);
+        chat.getMessages().add(message);
+        User recipient = user.getId().equals(chat.getRecipient().getId()) ? chat.getInitiator() : chat.getRecipient();
+        notificationService.create(recipient, NotificationType.NEW_MESSAGE, NotificationPriority.IMPORTANT,
+                "Пришло новое сообщение", "Пришло новое сообщение.",
+                "/chats?chat=" + chat.getId() + "&message=" + message.getId());
+        events.publish(user.getId());
+        return message;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public Chat createWithPhotos(User initiator, User recipient, Lot lot, String text, List<org.springframework.web.multipart.MultipartFile> photos) {
+        Lot locked = lotRepository.findForUpdate(lot.getId()).orElseThrow(() -> new NotFoundException(ErrorCode.CHAT_NOT_FOUND));
+        if (locked.getStatus() != LotStatus.ACTIVE) throw new BadRequestException();
+        Chat chat = getByUsersAndLot(initiator, recipient, locked).orElseGet(() -> {
+            Chat created = new Chat();
+            created.setInitiator(initiator);
+            created.setRecipient(recipient);
+            created.setLot(locked);
+            created.setCreatedAt(Instant.now());
+            created.setLastActivityAt(created.getCreatedAt());
+            return chatRepository.save(created);
+        });
+        chat.setArchivedAt(null);
+        chatRepository.save(chat);
+        send(chat, initiator, text, photos);
+        return chat;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void readMessage(Message message){
         message.setReadAt(Instant.now());
         messageRepository.save(message);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void archive(Chat chat){
         chat.setArchivedAt(Instant.now());
         chatRepository.save(chat);
     }
 
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public void createLotUpdatedMessage(Chat chat, Lot lot) {
+        Message message = new Message();
+        message.setChat(chat);
+        message.setSender(lot.getUser());
+        message.setText("Лот «" + lot.getTitle() + "» изменён");
+        message.setChangedLotId(lot.getId());
+        message.setCreatedAt(Instant.now());
+        messageRepository.save(message);
+        chat.setLastActivityAt(message.getCreatedAt());
+        chatRepository.save(chat);
+        chat.getMessages().add(message);
+    }
+
     private void validateCanSendMessages(Chat chat) {
+        if (!canSendMessages(chat)) {
+            throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
+        }
+    }
+
+    public boolean canSendMessages(Chat chat) {
         if (chat.getArchivedAt() != null) {
-            throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
+            return false;
         }
-
-        LotStatus lotStatus = chat.getLot().getStatus();
+        LotStatus status = chat.getLot().getStatus();
+        if (status == LotStatus.ACTIVE || status == LotStatus.ARCHIVED) {
+            return true;
+        }
         Offer offer = chat.getOffer();
-
-        if (offer == null) {
-            if (lotStatus != LotStatus.ACTIVE && lotStatus != LotStatus.IN_EXCHANGE) {
-                throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
-            }
-            return;
-        }
-
-        boolean allowed = switch (offer.getStatus()) {
-            case SENT, VIEWED -> lotStatus == LotStatus.ACTIVE;
-            case ACCEPTED, HALF_COMPLETED -> lotStatus == LotStatus.IN_EXCHANGE;
-            case REJECTED, CANCELLED -> lotStatus == LotStatus.ACTIVE;
-            case COMPLETED -> false;
-        };
-
-        if (!allowed) {
-            throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
-        }
+        return status == LotStatus.IN_EXCHANGE && offer != null
+                && (offer.getStatus() == OfferStatus.ACCEPTED || offer.getStatus() == OfferStatus.HALF_COMPLETED);
     }
 }

@@ -15,6 +15,10 @@ public interface ReviewService {
 
     Page<Review> getUserReviews(Long recipientId, Pageable pageable);
 
+    Page<Review> getWrittenReviews(Long authorId, Pageable pageable);
+    java.util.Map<Integer, Long> getDistribution(Long recipientId);
+    Long getReviewId(Long authorId, Long offerId);
+
     boolean getByAuthorIdAndOfferId(Long authorId, Long offerId);
 
     User getReviewRecipient(User authenticatedUser, Offer offer);

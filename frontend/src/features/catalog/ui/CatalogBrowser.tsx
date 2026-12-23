@@ -11,7 +11,6 @@ import {
   SORT_OPTIONS,
   catalogParams,
   resultLabel,
-  selectCatalogItems,
 } from "../model/catalog";
 import { useCatalogPageSize } from "../model/use-catalog-page-size";
 import { useServerCatalog } from "../model/use-server-catalog";
@@ -19,7 +18,6 @@ import { useServerCatalog } from "../model/use-server-catalog";
 import type { CatalogQuery } from "../model/catalog";
 
 import { useCategories } from "@/src/entities/category/client";
-import { RECOMMENDED_ITEMS } from "@/src/entities/lot";
 import { CatalogLotCard } from "@/src/entities/lot/ui";
 import { getRegions } from "@/src/entities/profile";
 import { useSession } from "@/src/entities/session";
@@ -40,7 +38,7 @@ export function CatalogBrowser({
   const router = useRouter();
   const pageSize = useCatalogPageSize();
   const { ready, user } = useSession();
-  const server = useServerCatalog(query, pageSize, ready && !recommendations, user?.id);
+  const server = useServerCatalog(query, pageSize, ready, user?.id, recommendations && Boolean(user?.emailConfirmed));
   const [pending, startTransition] = useTransition();
   const [navigationKind, setNavigationKind] = useState<"replace" | "append">("replace");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -90,12 +88,12 @@ export function CatalogBrowser({
     depth: item.depth,
   }));
 
-  const items = recommendations ? selectCatalogItems(RECOMMENDED_ITEMS, query, categoryTree) : server.items;
-  const visible = recommendations ? items.slice(0, query.page * (pageSize ?? 0)) : items;
-  const total = recommendations ? items.length : server.total;
-  const hasMore = recommendations ? visible.length < total : server.hasMore;
-  const replacing = (pending && navigationKind === "replace") || (!recommendations && (!ready || (server.loading && !server.appending)));
-  const appending = (pending && navigationKind === "append") || (!recommendations && server.appending);
+  const items = server.items;
+  const visible = items;
+  const total = server.total;
+  const hasMore = server.hasMore;
+  const replacing = (pending && navigationKind === "replace") || (!ready || (server.loading && !server.appending));
+  const appending = (pending && navigationKind === "append") || server.appending;
   const filterKey = JSON.stringify([
     query.type,
     query.category,
@@ -193,9 +191,9 @@ export function CatalogBrowser({
         <section
           className={styles.results}
           aria-label="Результаты поиска"
-          aria-busy={pending || (!recommendations && server.loading) || Boolean(categoryPending) || pageSize === null}
+          aria-busy={pending || server.loading || Boolean(categoryPending) || pageSize === null}
         >
-          {!recommendations && server.error && visible.length === 0 ? (
+          {server.error && visible.length === 0 ? (
             <div className={styles.empty} role="status">
               <p>{server.error}</p>
               <button type="button" className={styles.secondaryButton} onClick={server.retry}>Повторить</button>
@@ -238,7 +236,7 @@ export function CatalogBrowser({
                   </li>
                 ))}
               </ul>
-              {!recommendations && server.error && (
+              {server.error && (
                 <div className={styles.referenceError} role="status">
                   <p>{server.error}</p>
                   <button type="button" onClick={server.retry}>Повторить загрузку</button>
@@ -249,7 +247,7 @@ export function CatalogBrowser({
                   Показано {visible.length} из {total}
                 </span>
                 <div className={styles.loadMoreSlot}>
-                  {(appending || (hasMore && (recommendations || !server.error))) && (
+                  {(appending || (hasMore && !server.error)) && (
                     <LoadMore busy={appending || pending} onClick={() => navigate({ page: query.page + 1 }, true)} />
                   )}
                 </div>

@@ -55,12 +55,13 @@ public class ReviewsController {
     @Operation(description = "Создание отзыва")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping
+    @org.springframework.transaction.annotation.Transactional
     public BaseResponse<ReviewResponse> create(@RequestBody @Valid ReviewCreateRequest reviewCreateRequest){
         User authenticatedUser = authService.getAuthenticatedUser();
         UserValidationUtils.validateUserStatus(authenticatedUser);
         UserValidationUtils.validateEmailConfirmed(authenticatedUser);
 
-        Offer offer = offerService.getById(reviewCreateRequest.offerId());
+        Offer offer = offerService.getForUpdate(reviewCreateRequest.offerId());
         if (offer.getStatus() != OfferStatus.COMPLETED) {
             throw new ConflictException(ErrorCode.INVALID_STATUS_TRANSITION);
         }
@@ -112,8 +113,8 @@ public class ReviewsController {
         Review review = reviewService.getById(id);
         validateAccess(authenticatedUser, review);
 
-        reviewService.delete(review);
         ReviewResponse reviewResponse = reviewMapper.mapToReviewResponse(review);
+        reviewService.delete(review);
         return new BaseResponse<>(reviewResponse);
     }
 

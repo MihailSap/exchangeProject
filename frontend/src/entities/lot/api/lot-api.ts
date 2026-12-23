@@ -1,5 +1,4 @@
 import { invalidateLotLists } from "./lot-list-api";
-import { saveFixtureLot } from "../model/fixtures";
 import { canDeleteLot } from "../model/lot";
 import { isLot } from "../model/validation";
 import { sameWants, wantKey } from "../model/wants";
@@ -31,7 +30,7 @@ function parseLot(value: unknown): Lot {
   if (!isRecord(value) || !isLot(value.data))
     throw new ApiError("Сервер вернул некорректные данные лота", 0);
 
-  return { ...value.data, source: "server" };
+  return value.data;
 }
 
 export async function getLot(id: number, { fresh = false }: { fresh?: boolean } = {}): Promise<Lot> {
@@ -69,28 +68,35 @@ export async function createLot(body: FormData): Promise<Lot> {
 
   return lot;
 }
+export async function saveLotDraft(body: FormData, draft?: Lot | null): Promise<Lot> {
+  if (draft) body.set("revision", String(draft.revision ?? 0));
+
+  const result = parseLot(await apiRequest(draft ? `/lots/drafts/${draft.id}` : "/lots/drafts", {
+    method: draft ? "PATCH" : "POST", authenticated: true, body, fallbackMessage: "Не удалось сохранить черновик",
+  }));
+
+  invalidateLots();
+
+  return result;
+}
+
+export async function submitLotDraft(draft: Lot): Promise<Lot> {
+  const result = parseLot(await apiRequest(`/lots/drafts/${draft.id}/submit`, {
+    method: "POST", authenticated: true, body: { revision: draft.revision }, fallbackMessage: "Не удалось отправить лот на модерацию",
+  }));
+
+  invalidateLots();
+
+  return result;
+}
+
 export async function updateLot(
   lot: Lot,
   body: LotUpdate,
   wants: Lot["wants"],
   newFiles: File[] = [],
   photoOrder?: (number | null)[],
-  fixturePhotos?: Lot["photos"],
 ): Promise<Lot> {
-  if (lot.source === "fixture") {
-    const next: Lot = {
-      ...lot,
-      ...body,
-      category: { ...lot.category, id: body.category_id },
-      photos: fixturePhotos ?? lot.photos,
-      wants,
-      status: "MODERATION",
-    };
-
-    saveFixtureLot(next);
-
-    return next;
-  }
 
   const wantsChanged = !sameWants(lot.wants, wants);
   const reconcile = wantsChanged || photoOrder !== undefined;
@@ -171,14 +177,6 @@ export async function deleteLotAttachment(lot: Lot, kind: "photo" | "want", id: 
   if (["IN_EXCHANGE", "COMPLETED", "DELETED"].includes(lot.status))
     throw new ApiError("Текущее состояние лота не позволяет удалить вложение.", 409);
 
-  if (lot.source === "fixture") {
-    saveFixtureLot(kind === "photo"
-      ? { ...lot, photos: lot.photos.filter((photo) => photo.id !== id) }
-      : { ...lot, wants: lot.wants.filter((want) => want.id !== id) });
-
-    return;
-  }
-
   try {
     await apiRequest(`/lots/${lot.id}/${kind}/${id}`, {
       method: "DELETE",
@@ -200,18 +198,12 @@ async function readServerLot(id: number): Promise<Lot> {
 
   if (lot.id !== id) throw new ApiError("Сервер вернул данные другого лота", 502);
 
-  return { ...lot, photos: [...lot.photos].sort((a, b) => a.id - b.id) };
+  return lot;
 }
 
 export async function deleteLot(lot: Lot): Promise<void> {
   if (!canDeleteLot(lot.status))
     throw new ApiError("Текущее состояние лота не позволяет удалить его.", 409);
-
-  if (lot.source === "fixture") {
-    saveFixtureLot({ ...lot, status: "DELETED" });
-
-    return;
-  }
 
   await apiRequest(`/lots/${lot.id}`, {
     method: "DELETE",
@@ -222,18 +214,6 @@ export async function deleteLot(lot: Lot): Promise<void> {
   invalidateLotLists();
 }
 export async function republishLot(lot: Lot): Promise<Lot> {
-  if (lot.source === "fixture") {
-    const next: Lot = {
-      ...lot,
-      status: "ACTIVE",
-      published_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + 30 * 86400_000).toISOString(),
-    };
-
-    saveFixtureLot(next);
-
-    return next;
-  }
 
   const updated = parseLot(
     await apiRequest(`/lots/${lot.id}/republicate`, {
@@ -295,4 +275,11 @@ async function fetchLotCategories(): Promise<LotCategory[]> {
   }
 
   return [...categories.values()];
+}
+
+export async function restoreHiddenLot(lot: Lot): Promise<Lot> {
+  await apiRequest(`/moderation/lots/${lot.id}/restore`, { method: "POST", authenticated: true, body: { revision: lot.revision }, fallbackMessage: "Не удалось вернуть лот на модерацию" });
+  invalidateLots();
+
+  return getLot(lot.id, { fresh: true });
 }

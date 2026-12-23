@@ -22,7 +22,7 @@ import {
   toMultipart,
   validateLotForm,
 } from "../model/form";
-import { initialPhotos, photosChanged, serializePhotos } from "../model/photos";
+import { initialPhotos, photosChanged } from "../model/photos";
 
 import type { LotAttachment } from "./LotAttachmentDialog";
 import type { LotField, LotFormValues } from "../model/form";
@@ -31,7 +31,7 @@ import type { Lot, LotCategory } from "@/src/entities/lot";
 import type { AuthUser } from "@/src/entities/session";
 import type { FormEvent } from "react";
 
-import { createLot, getLotCategories, updateLot } from "@/src/entities/lot";
+import { getLotCategories, saveLotDraft, submitLotDraft, updateLot } from "@/src/entities/lot";
 import { getRegions } from "@/src/entities/profile";
 import { ApiError } from "@/src/shared/api/client";
 import { FormField } from "@/src/shared/ui/form-field";
@@ -66,8 +66,9 @@ export function LotForm({
   const [savedDraft, setSavedDraft] = useState<LotFormValues | null>(null);
   const [touched, setTouched] = useState<Partial<Record<LotField, boolean>>>({});
   const [photos, setPhotos] = useState<LotPhotoSelection[]>(() => initialPhotos(lot));
+  const [estimatePhotoVersion, setEstimatePhotoVersion] = useState(0);
   const files = photos.flatMap((photo) => (photo.kind === "file" ? [photo.file] : []));
-  const [categories, setCategories] = useState<LotCategory[]>(lot ? [lot.category] : []);
+  const [categories, setCategories] = useState<LotCategory[]>(lot?.category ? [lot.category] : []);
   const [regions, setRegions] = useState<string[]>([]);
   const [referenceError, setReferenceError] = useState("");
   const [referenceAttempt, setReferenceAttempt] = useState(0);
@@ -78,7 +79,12 @@ export function LotForm({
   const busy = submitting || attachment !== null;
   const [savedAt, setSavedAt] = useState("");
   const { notify } = useToast();
-  const draftKey = `exchange.lot-draft.v1.${user.id}.${lot?.id ?? "new"}`;
+  const draftKey = `exchange.lot-draft.v1.${user.id}.${originalLot?.id ?? "new"}`;
+  const draftMode = !lot || lot.status === "DRAFT";
+  const draftBusy = useRef(false);
+  const draftIdentity = useRef<string | undefined>(undefined);
+  const lastDraft = useRef("");
+  const autoSave = useRef<() => void>(() => undefined);
   const valuesRef = useRef(values);
   valuesRef.current = values;
   const errors = validateLotForm(
@@ -88,10 +94,11 @@ export function LotForm({
     photos.length,
   );
 
-  const fixture = lot?.source === "fixture";
   const photoChanges = Boolean(lot && photosChanged(lot, photos));
   const dirty = !lot || attachmentsChanged || photoChanges || hasFormChanges(values, initialValues(lot, user.region ?? ""));
   const firstValid = !FIRST_FIELDS.some((field) => errors[field]);
+  const estimateReady = !(["title", "description", "categoryId", "region", "photos"] as const).some((field) => errors[field]);
+  const estimatePhotos = photos.slice(0, 3);
   const wantsValid = !["wantTypes", "keywords", "targetCategoryIds", "targetLots"].some(
     (field) => errors[field as LotField],
   ) &&
@@ -108,7 +115,7 @@ export function LotForm({
         const failures: string[] = [];
         if (categoryResult.status === "fulfilled")
           setCategories(
-            lot && !categoryResult.value.some((item) => item.id === lot.category.id)
+            lot?.category && !categoryResult.value.some((item) => item.id === lot.category?.id)
               ? [...categoryResult.value, lot.category]
               : categoryResult.value,
           );
@@ -153,21 +160,10 @@ export function LotForm({
     }
   }, [draftKey, originalLot, initial]);
   useEffect(() => {
-    if (savedDraft) return;
-
-    const timer = window.setInterval(() => {
-      if (lot && !hasFormChanges(valuesRef.current, initial)) return;
-
-      try {
-        localStorage.setItem(draftKey, JSON.stringify(valuesRef.current));
-        setSavedAt("Текст сохранён на этом устройстве");
-      } catch {
-        setSavedAt("Не удалось сохранить черновик на устройстве");
-      }
-    }, 30_000);
+    const timer = window.setInterval(() => autoSave.current(), 30_000);
 
     return () => clearInterval(timer);
-  }, [draftKey, savedDraft, lot, initial]);
+  }, []);
 
   function change<K extends keyof LotFormValues>(field: K, value: LotFormValues[K]) {
     setValues((current) => ({ ...current, [field]: value }));
@@ -199,20 +195,65 @@ export function LotForm({
     );
   }
 
-  function draft() {
+  async function persistDraft(): Promise<Lot> {
+    const body = toMultipart(values, files);
+    if (!lot) {
+      draftIdentity.current ??= crypto.randomUUID();
+      body.set("draftKey", draftIdentity.current);
+    }
+
+    body.delete("category_id");
+    if (!values.region.trim()) body.delete("region");
+
+    body.delete("estimated_cost");
+    body.delete("delivery_method");
+    if (values.categoryId) body.set("categoryId", values.categoryId);
+
+    if (values.cost.trim() && Number.isFinite(Number(values.cost.replace(",", ".")))) body.set("estimatedCost", values.cost.replace(",", "."));
+
+    body.set("deliveryMethod", values.delivery);
+    photos.forEach((photo) => {
+      if (photo.kind === "existing") body.append("photoIds", String(photo.photo.id));
+
+      body.append("photoOrder", photo.kind === "existing" ? String(photo.photo.id) : "0");
+    });
+    const result = await saveLotDraft(body, lot);
+    setLot(result);
+    setPhotos(initialPhotos(result));
+    lastDraft.current = JSON.stringify([values, result.photos.map((photo) => `${photo.id}:${photo.name}`)]);
+    setSavedAt("Черновик сохранён");
     try {
-      localStorage.setItem(draftKey, JSON.stringify(values));
-      setSavedDraft(null);
-      setSavedAt("Текст сохранён на этом устройстве");
-      notify({
-        kind: "success",
-        title: "Черновик сохранён",
-        description: "Текст доступен на этом устройстве. Фотографии нужно выбрать повторно.",
-      });
+      localStorage.removeItem(draftKey);
     } catch {
-      notify({ kind: "error", title: "Не удалось сохранить черновик на устройстве" });
+      setSavedAt("Черновик сохранён");
+    }
+
+    return result;
+  }
+
+  async function draft(silent = false) {
+    if (!draftMode || draftBusy.current || busy) return;
+
+    if (silent && lastDraft.current === JSON.stringify([values, photos.map((photo) => photo.key)])) return;
+
+    draftBusy.current = true;
+    setBusy(true);
+    try {
+      await persistDraft();
+      setSavedDraft(null);
+      if (!silent) notify({ kind: "success", title: "Черновик сохранён" });
+    } catch (error) {
+      setSavedAt("Не удалось сохранить черновик");
+      if (!silent) notify({ kind: "error", title: error instanceof Error ? error.message : "Не удалось сохранить черновик" });
+    } finally {
+      draftBusy.current = false;
+      setBusy(false);
     }
   }
+
+  autoSave.current = () => {
+    if (draftMode) void draft(true);
+  };
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -251,7 +292,10 @@ export function LotForm({
     setBusy(true);
     try {
       let result: Lot;
-      if (lot) {
+      if (draftMode) {
+        const draft = await persistDraft();
+        result = await submitLotDraft(draft);
+      } else if (lot) {
         const wants = formWants(values, categories);
         result = await updateLot(
           lot,
@@ -266,10 +310,9 @@ export function LotForm({
           },
           wants,
           files,
-          !fixture && photoChanges ? photos.map((photo) => photo.kind === "existing" ? photo.photo.id : null) : undefined,
-          fixture && photoChanges ? await serializePhotos(photos) : undefined,
+          photoChanges ? photos.map((photo) => photo.kind === "existing" ? photo.photo.id : null) : undefined,
         );
-      } else result = await createLot(toMultipart(values, files));
+      } else return;
 
       try {
         localStorage.removeItem(draftKey);
@@ -294,7 +337,7 @@ export function LotForm({
     }
   }
 
-  const canPublish = !busy && firstValid && wantsValid && dirty;
+  const canPublish = !busy && firstValid && wantsValid && (dirty || draftMode);
 
   return (
     <>
@@ -384,9 +427,12 @@ export function LotForm({
               <p className={styles.count}>{values.description.length} / 1000</p>
               <LotPhotosField
                 photos={photos}
-                onChange={setPhotos}
+                onChange={(selection) => {
+                  setPhotos(selection);
+                  setEstimatePhotoVersion((version) => version + 1);
+                }}
                 disabled={busy}
-                savedPhotosLocked={Boolean(lot && !fixture)}
+                savedPhotosLocked={Boolean(lot && !draftMode)}
                 onRemoveSaved={(photo) => setAttachment({ kind: "photo", id: photo.id, label: "Фотография" })}
                 canRemoveSaved={(lot?.photos.length ?? 0) > 1}
                 onBlur={() => touch("photos")}
@@ -515,7 +561,21 @@ export function LotForm({
               <p>{values.type === "SERVICE" ? "Добавьте 3–5 фото своих предыдущих работ и укажите, что хотели бы получить взамен." : "Добавьте 3–5 фото при хорошем освещении и укажите, что хотели бы получить взамен."}</p>
             </section>
           )}
-          {step === 2 && <LotEstimate price={Number(values.cost.replace(",", "."))} />}
+          {step <= 2 && (
+            <LotEstimate
+              key={JSON.stringify([values.categoryId, values.region, values.type, values.title, values.description, estimatePhotoVersion])}
+              price={Number(values.cost.replace(",", "."))}
+              input={{
+                categoryId: Number(values.categoryId), region: values.region, type: values.type, title: values.title,
+                description: values.description, lotId: lot?.id,
+                photoIds: estimatePhotos.flatMap((photo) => photo.kind === "existing" ? [photo.photo.id] : []),
+                photos: estimatePhotos.flatMap((photo) => photo.kind === "file" ? [photo.file] : []),
+              }}
+              enabled={estimateReady}
+              disabled={busy}
+              onApply={(price) => change("cost", price.toFixed(2))}
+            />
+          )}
           <section className={styles.actions}>
             <button
               type="submit"
@@ -539,16 +599,14 @@ export function LotForm({
                 Назад
               </button>
             )}
-            <button type="button" className={styles.secondary} disabled={busy} onClick={draft}>
-              Сохранить черновик
-            </button>
-            {lot && step === 3 && !dirty && (
+            {draftMode && <button type="button" className={styles.secondary} disabled={busy} onClick={() => void draft()}>Сохранить черновик</button>}
+            {lot && !draftMode && step === 3 && !dirty && (
               <p role="status">Внесите изменения, чтобы отправить лот на модерацию.</p>
             )}
             <p aria-live="polite">
-              {savedAt || "Текст автоматически сохраняется каждые 30 секунд"}
+              {draftMode ? savedAt || "Черновик автоматически сохраняется каждые 30 секунд" : ""}
             </p>
-            <small>Фотографии не сохраняются в черновике.</small>
+
           </section>
         </aside>
       </div>
@@ -557,19 +615,14 @@ export function LotForm({
         attachment={attachment}
         onClose={() => setAttachment(null)}
         onRemoved={(next) => {
-          if (attachment.kind === "photo") setPhotos((current) => current.filter((photo) => photo.kind !== "existing" || photo.photo.id !== attachment.id));
-          else {
+          if (attachment.kind === "photo") {
+            setPhotos((current) => current.filter((photo) => photo.kind !== "existing" || photo.photo.id !== attachment.id));
+            setEstimatePhotoVersion((version) => version + 1);
+          } else {
             const want = lot.wants.find((item) => item.id === attachment.id);
             if (want) {
               const nextValues = removeWantFromValues(valuesRef.current, want);
               setValues(nextValues);
-              try {
-                const stored = readFormValues(JSON.parse(localStorage.getItem(draftKey) || "null"));
-                localStorage.setItem(draftKey, JSON.stringify(stored ? removeWantFromValues(stored, want) : nextValues));
-              } catch {
-                setSavedAt("Не удалось обновить черновик на устройстве");
-              }
-
               setSavedDraft((current) => current ? removeWantFromValues(current, want) : null);
             }
           }

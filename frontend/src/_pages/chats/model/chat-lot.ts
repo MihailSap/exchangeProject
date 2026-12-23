@@ -8,7 +8,7 @@ export function toChatLot(lot: Lot): ChatLot {
     id: getLotPath(lot).split("/").at(-1) ?? String(lot.id),
     title: lot.title,
     image: lot.photos[0]?.name,
-    cost: lot.estimated_cost,
+    cost: lot.estimated_cost ?? undefined,
     status: lot.status,
   };
 }
@@ -24,6 +24,6 @@ export function discussionForLot(lot: Lot): Chat {
 
   return {
     id: `lot-${target.id}-${partner.id}`,
-    lot: target, partner, messages: [], readThrough: 0,
+    lot: target, partner, messages: [],
   };
 }

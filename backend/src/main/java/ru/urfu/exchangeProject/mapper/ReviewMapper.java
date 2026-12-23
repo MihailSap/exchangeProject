@@ -20,7 +20,13 @@ public class ReviewMapper {
                 review.getText(),
                 review.getCreatedAt(),
                 review.getUpdatedAt(),
-                review.getLockedAt()
+                review.getLockedAt(),
+                review.getAuthor().getName(),
+                review.getRecipient().getName(),
+                review.getLots().stream().sorted(java.util.Comparator.comparing(ru.urfu.exchangeProject.model.lot.Lot::getId))
+                        .map(lot -> new ReviewResponse.LotRef(lot.getId(), lot.getTitle())).toList(),
+                review.getComments().stream().sorted(java.util.Comparator.comparing(ReviewComment::getCreatedAt).thenComparing(ReviewComment::getId))
+                        .map(this::mapToReviewCommentResponse).toList()
         );
     }
 

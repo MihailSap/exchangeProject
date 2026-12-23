@@ -14,6 +14,8 @@ import org.springframework.web.multipart.MultipartFile;
 import ru.urfu.exchangeProject.PathsConstants;
 import ru.urfu.exchangeProject.dto.BaseResponse;
 import ru.urfu.exchangeProject.dto.lot.LotCreateRequest;
+import ru.urfu.exchangeProject.dto.lot.LotEstimateRequest;
+import ru.urfu.exchangeProject.dto.lot.LotEstimateResponse;
 import ru.urfu.exchangeProject.dto.lot.LotListResponse;
 import ru.urfu.exchangeProject.dto.lot.LotResponse;
 import ru.urfu.exchangeProject.dto.lot.LotUpdateRequest;
@@ -29,6 +31,7 @@ import ru.urfu.exchangeProject.model.user.Role;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.model.user.UserStatus;
 import ru.urfu.exchangeProject.service.*;
+import ru.urfu.exchangeProject.service.estimate.LotEstimateService;
 import ru.urfu.exchangeProject.utils.UserValidationUtils;
 
 import java.math.BigDecimal;
@@ -41,6 +44,8 @@ public class LotController {
 
     private final AuthService authService;
     private final LotService lotService;
+    private final LotEstimateService estimates;
+    private final ru.urfu.exchangeProject.service.impl.LotDiscoveryService discovery;
     private final WantService wantService;
     private final LotPhotoService lotPhotoService;
     private final LotMapper lotMapper;
@@ -56,10 +61,13 @@ public class LotController {
             LotPhotoService lotPhotoService,
             LotMapper lotMapper,
             ReviewService reviewService,
-            OfferService offerService, ChatService chatService
+            OfferService offerService, ChatService chatService, ru.urfu.exchangeProject.service.impl.LotDiscoveryService discovery,
+            LotEstimateService estimates
     ) {
         this.authService = authService;
         this.lotService = lotService;
+        this.discovery = discovery;
+        this.estimates = estimates;
         this.wantService = wantService;
         this.lotPhotoService = lotPhotoService;
         this.lotMapper = lotMapper;
@@ -99,6 +107,60 @@ public class LotController {
         }
 
         return new BaseResponse<>(lotResponses);
+    }
+
+    @GetMapping("/recommendations")
+    public LotListResponse recommendations(@RequestParam(required = false) String q, @RequestParam(name = "category_id", required = false) Long categoryId,
+            @RequestParam(required = false) String region, @RequestParam(required = false) LotType type,
+            @RequestParam(defaultValue = "false") boolean delivery, @RequestParam(defaultValue = "false") boolean pickup,
+            @RequestParam(name = "min_cost", required = false) BigDecimal min, @RequestParam(name = "max_cost", required = false) BigDecimal max,
+            @RequestParam(defaultValue = "1") int page, @RequestParam(name = "per_page", defaultValue = "20") int size) {
+        User user = authService.getAuthenticatedUser();
+        var result = discovery.recommend(user, q, categoryId, region, type, delivery, pickup, min, max, page, size);
+        return new LotListResponse(result.items().stream().map(lot -> lotMapper.mapToLotResponse(lot, reviewService.getReviewStatistics(lot.getUser().getId()))).toList(), new LotListResponse.Meta(page, size, result.total(), Map.of()));
+    }
+
+    @GetMapping("/{id}/estimate")
+    public BaseResponse<LotEstimateResponse> estimateLot(@PathVariable Long id) throws LotNotFoundException {
+        Lot lot = lotService.getById(id);
+        validateLotAccess(lot);
+        if (lot.getCategory() == null) throw new BadRequestException();
+        var request = new LotEstimateRequest(lot.getCategory().getId(), lot.getRegion(), lot.getType(),
+                lot.getTitle(), lot.getDescription(), id, List.of());
+        return new BaseResponse<>(estimates.estimateFromSite(request, lot.getUser().getId()));
+    }
+
+    @PostMapping(value = "/estimate", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public BaseResponse<LotEstimateResponse> estimate(@Valid @RequestBody LotEstimateRequest request) throws LotNotFoundException {
+        return estimate(request, List.of());
+    }
+
+    @PostMapping(value = "/estimate", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public BaseResponse<LotEstimateResponse> estimateWithPhotos(@Valid @RequestPart("request") LotEstimateRequest request,
+            @RequestPart(value = "photos", required = false) List<MultipartFile> photos) throws LotNotFoundException {
+        return estimate(request, photos == null ? List.of() : photos);
+    }
+
+    private BaseResponse<LotEstimateResponse> estimate(LotEstimateRequest request, List<MultipartFile> photos) throws LotNotFoundException {
+        User user = authService.getAuthenticatedUser();
+        validateUser(user);
+        List<Long> photoIds = request.photoIds() == null ? List.of() : request.photoIds();
+        if (photos.size() + photoIds.size() > 3 || new HashSet<>(photoIds).size() != photoIds.size()) throw new BadRequestException();
+        List<String> storedNames = new ArrayList<>();
+        if (request.lotId() != null) {
+            Lot lot = lotService.getById(request.lotId());
+            validateOwner(user, lot.getUser());
+            if (request.photoIds() == null) {
+                storedNames.addAll(lot.getLotPhotoDataList().stream().limit(3 - photos.size()).map(LotPhoto::getName).toList());
+            } else {
+                for (Long photoId : photoIds) {
+                    LotPhoto photo = lot.getLotPhotoDataList().stream().filter(item -> item.getId().equals(photoId))
+                            .findFirst().orElseThrow(LotForbiddenException::new);
+                    storedNames.add(photo.getName());
+                }
+            }
+        } else if (!photoIds.isEmpty()) throw new BadRequestException();
+        return new BaseResponse<>(estimates.estimate(request, user.getId(), storedNames, photos));
     }
 
     @Operation(description = "Список или поиск лотов")
@@ -186,6 +248,39 @@ public class LotController {
         }
     }
 
+    @PostMapping(value = "/drafts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
+    public BaseResponse<LotResponse> createDraft(@Valid @ModelAttribute ru.urfu.exchangeProject.dto.lot.LotDraftRequest request) throws CategoryNotFound {
+        User user = authService.getAuthenticatedUser();
+        validateUser(user);
+        Lot draft = lotService.saveDraft(null, request, user);
+        return new BaseResponse<>(lotMapper.mapToLotResponse(draft, reviewService.getReviewStatistics(user.getId())));
+    }
+
+    @PatchMapping(value = "/drafts/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
+    public BaseResponse<LotResponse> saveDraft(@PathVariable long id, @Valid @ModelAttribute ru.urfu.exchangeProject.dto.lot.LotDraftRequest request) throws CategoryNotFound, LotNotFoundException {
+        User user = authService.getAuthenticatedUser();
+        validateUser(user);
+        Lot draft = lotService.getForUpdate(id);
+        validateOwner(user, draft.getUser());
+        if (request.revision() == null || request.revision() != draft.getRevision()) throw new LotConflictException();
+        draft = lotService.saveDraft(draft, request, user);
+        return new BaseResponse<>(lotMapper.mapToLotResponse(draft, reviewService.getReviewStatistics(user.getId())));
+    }
+
+    @PostMapping("/drafts/{id}/submit")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
+    public BaseResponse<LotResponse> submitDraft(@PathVariable long id, @RequestBody ru.urfu.exchangeProject.dto.moderation.ApproveRequest request) throws LotNotFoundException {
+        User user = authService.getAuthenticatedUser();
+        validateUser(user);
+        Lot draft = lotService.getForUpdate(id);
+        validateOwner(user, draft.getUser());
+        if (request.revision() == null || request.revision() != draft.getRevision()) throw new LotConflictException();
+        draft = lotService.submitDraft(draft);
+        return new BaseResponse<>(lotMapper.mapToLotResponse(draft, reviewService.getReviewStatistics(user.getId())));
+    }
+
     @Operation(description = "Создание лота")
     @SecurityRequirement(name = "bearerAuth")
     @ResponseStatus(HttpStatus.CREATED)
@@ -219,6 +314,7 @@ public class LotController {
 
     @Operation(description = "Обновление лота")
     @SecurityRequirement(name = "bearerAuth")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     @PatchMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public BaseResponse<LotResponse> update(
             @PathVariable("id") long id, @Valid @ModelAttribute LotUpdateRequest lotUpdateRequest)
@@ -226,10 +322,10 @@ public class LotController {
         User user = authService.getAuthenticatedUser();
         validateUser(user);
 
-        Lot lot = lotService.getById(id);
+        Lot lot = lotService.getForUpdate(id);
         validateOwner(user, lot.getUser());
 
-        if(LotStatus.IN_EXCHANGE.equals(lot.getStatus()) || LotStatus.COMPLETED.equals(lot.getStatus())){
+        if(!List.of(LotStatus.ACTIVE, LotStatus.REJECTED, LotStatus.MODERATION).contains(lot.getStatus())){
             throw new LotConflictException();
         }
 
@@ -248,17 +344,18 @@ public class LotController {
 
     @Operation(description = "Мягкое удаление лота")
     @SecurityRequirement(name = "bearerAuth")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     @DeleteMapping("/{lotId}")
     public void softDelete(@PathVariable("lotId") long lotId) throws LotNotFoundException, UserNotFoundException {
         User user = authService.getAuthenticatedUser();
         validateUser(user);
 
-        Lot lot = lotService.getById(lotId);
+        Lot lot = lotService.getForUpdate(lotId);
         validateOwner(user, lot.getUser());
         if(lot.getStatus() == LotStatus.DELETED
                 || lot.getStatus() == LotStatus.COMPLETED
                 || lot.getStatus() == LotStatus.IN_EXCHANGE
-                || lot.getStatus() == LotStatus.REJECTED){
+                || lot.getStatus() == LotStatus.REJECTED || lot.getStatus() == LotStatus.HIDDEN){
             throw new LotConflictException();
         }
         offerService.rejectOffersByLotAndDeleteLot(lot, lot.getOffers(), lot.getOffersAsTarget());
@@ -274,13 +371,14 @@ public class LotController {
     }
 
     @Operation(description = "Перепубликация архивного лота")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     @PatchMapping("/{lotId}/republicate")
     public BaseResponse<LotResponse> republicateLot(@PathVariable("lotId") long lotId)
             throws LotNotFoundException, UserNotFoundException {
         User user = authService.getAuthenticatedUser();
         validateUser(user);
 
-        Lot lot = lotService.getById(lotId);
+        Lot lot = lotService.getForUpdate(lotId);
         User lotOwner = lot.getUser();
         validateOwner(user, lotOwner);
 
@@ -296,13 +394,14 @@ public class LotController {
 
     @Operation(description = "Удаление фото из лота")
     @SecurityRequirement(name = "bearerAuth")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     @DeleteMapping("/{lotId}/photo/{photoId}")
     public void deletePhoto(@PathVariable("lotId") long lotId, @PathVariable("photoId") long photoId)
             throws LotPhotoNotFoundException, LotNotFoundException, UserNotFoundException {
         User user = authService.getAuthenticatedUser();
         validateUser(user);
 
-        Lot lot = lotService.getById(lotId);
+        Lot lot = lotService.getForUpdate(lotId);
         validateOwner(user, lot.getUser());
 
         LotPhoto lotPhoto = lotPhotoService.getById(photoId);
@@ -316,13 +415,14 @@ public class LotController {
 
     @Operation(description = "Удаление пожелания из лота")
     @SecurityRequirement(name = "bearerAuth")
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     @DeleteMapping("/{lotId}/want/{wantId}")
     public void deleteWant(@PathVariable("lotId") long lotId, @PathVariable("wantId") long wantId)
             throws WantNotFoundException, LotNotFoundException, UserNotFoundException {
         User user = authService.getAuthenticatedUser();
         validateUser(user);
 
-        Lot lot = lotService.getById(lotId);
+        Lot lot = lotService.getForUpdate(lotId);
         validateOwner(user, lot.getUser());
 
         Want want = wantService.getById(wantId);
@@ -348,7 +448,7 @@ public class LotController {
     private void validateLotStatus(Lot lot){
         if (lot.getStatus() == LotStatus.IN_EXCHANGE
                 || lot.getStatus() == LotStatus.COMPLETED
-                || lot.getStatus() == LotStatus.DELETED
+                || lot.getStatus() == LotStatus.DELETED || lot.getStatus() == LotStatus.HIDDEN
         ){
             throw new LotConflictException();
         }
@@ -362,8 +462,8 @@ public class LotController {
                 lotStatus == LotStatus.DRAFT
                         || lotStatus == LotStatus.DELETED
                         || lotStatus == LotStatus.MODERATION
-                        || lotStatus == LotStatus.REJECTED
-                        || lotOwner.getStatus() == UserStatus.FROZEN;
+                        || lotStatus == LotStatus.REJECTED || lotStatus == LotStatus.HIDDEN
+                        || (lotOwner.getStatus() == UserStatus.FROZEN && lotStatus != LotStatus.IN_EXCHANGE);
 
         if (requiresOwnerAccess) {
             User user = authService.getAuthenticatedUser();

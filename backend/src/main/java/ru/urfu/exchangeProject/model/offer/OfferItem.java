@@ -15,6 +15,9 @@ public class OfferItem extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "lot_id", nullable = false)
     private Lot lot;
+    private String lotSnapshot;
+    public String getLotSnapshot() { return lotSnapshot; }
+    public void setLotSnapshot(String lotSnapshot) { this.lotSnapshot = lotSnapshot; }
 
     public Offer getOffer() {
         return offer;

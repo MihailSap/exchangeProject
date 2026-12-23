@@ -16,6 +16,11 @@ import ru.urfu.exchangeProject.model.notification.NotificationPriority;
 import ru.urfu.exchangeProject.model.notification.NotificationType;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.repository.NotificationRepository;
+import ru.urfu.exchangeProject.repository.NotificationsSettingsRepository;
+import ru.urfu.exchangeProject.model.notification.NotificationsSettings;
+import ru.urfu.exchangeProject.exception.globalEx.ForbiddenException;
+import org.springframework.scheduling.annotation.Scheduled;
+import java.time.temporal.ChronoUnit;
 import ru.urfu.exchangeProject.service.NotificationService;
 
 import java.time.Instant;
@@ -30,17 +35,37 @@ public class NotificationServiceImpl implements NotificationService {
     private static final int MAX_TITLE_LENGTH = 200;
 
     private final NotificationRepository notificationRepository;
+    private final AccountEvents events;
+    private final NotificationsSettingsRepository settingsRepository;
+    private static final List<NotificationType> WARNINGS = List.of(NotificationType.MODERATOR_WARNING, NotificationType.MODERATOR_ALARM);
 
     @Autowired
-    public NotificationServiceImpl(NotificationRepository notificationRepository) {
+    public NotificationServiceImpl(NotificationRepository notificationRepository, NotificationsSettingsRepository settingsRepository, AccountEvents events) {
         this.notificationRepository = notificationRepository;
+        this.settingsRepository = settingsRepository;
+        this.events = events;
     }
 
     @Transactional
     @Override
     public Notification create(
             User user, NotificationType type, NotificationPriority priority, String title, String text, String link) {
-        Notification notification = new Notification();
+        events.publish(user.getId());
+        if (!shouldDeliver(user, type, priority)) {
+            return null;
+        }
+        Instant now = Instant.now();
+        String groupKey = type == NotificationType.NEW_MESSAGE && link != null && link.startsWith("/chats?chat=")
+                ? link.split("&", 2)[0] : null;
+        Notification notification = groupKey == null ? new Notification() : notificationRepository
+                .findFirstByUserAndGroupKeyAndIsReadFalseAndExpiresAtAfterOrderByIdDesc(user, groupKey, now)
+                .orElseGet(Notification::new);
+        if (notification.getId() != null) {
+            notification.setGroupCount(notification.getGroupCount() + 1);
+            title = "Пришло несколько новых сообщений";
+            text = "Пришло несколько новых сообщений";
+        }
+        notification.setGroupKey(groupKey);
         notification.setUser(user);
         notification.setType(type);
         notification.setPriority(priority);
@@ -48,7 +73,8 @@ public class NotificationServiceImpl implements NotificationService {
         notification.setText(text);
         notification.setLink(link);
         notification.setRead(false);
-        notification.setCreatedAt(Instant.now());
+        notification.setCreatedAt(now);
+        notification.setExpiresAt(WARNINGS.contains(type) ? null : now.plus(7, ChronoUnit.DAYS));
 
         return notificationRepository.save(notification);
     }
@@ -76,6 +102,7 @@ public class NotificationServiceImpl implements NotificationService {
             notification.setRead(true);
         }
         notificationRepository.saveAll(notifications);
+        notifications.stream().map(notification -> notification.getUser().getId()).distinct().forEach(events::publish);
     }
 
     @Transactional(readOnly = true)
@@ -157,6 +184,69 @@ public class NotificationServiceImpl implements NotificationService {
                 user,
                 Instant.now()
         );
+    }
+
+    private boolean shouldDeliver(User user, NotificationType type, NotificationPriority priority) {
+        if (WARNINGS.contains(type) || type == NotificationType.ACCOUNT_FREEZE
+                || type == NotificationType.ACCOUNT_UNFREEZE || type == NotificationType.REJECT_LOT_MODERATOR) {
+            return true;
+        }
+        NotificationsSettings settings = settingsRepository.findByUser(user).orElse(null);
+        if (settings == null) return true;
+        return switch (type) {
+            case NEW_OFFER, OFFER_ACCEPTED, OFFER_REJECTED -> settings.isNewOffers();
+            case NEW_MESSAGE -> settings.isChatMessages();
+            case NEW_REVIEW -> settings.isReviews();
+            default -> priority != NotificationPriority.INFO || settings.isInfo();
+        };
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public List<Notification> pendingWarnings(User user) {
+        return notificationRepository.findByUserAndTypeInAndAcknowledgedAtIsNullOrderByCreatedAtAscIdAsc(user, WARNINGS);
+    }
+
+    @Transactional
+    @Override
+    public void acknowledge(Long id, User user) {
+        Notification notification = getById(id);
+        validateOwner(notification, user);
+        if (!WARNINGS.contains(notification.getType())) throw new BadRequestException();
+        if (notification.getAcknowledgedAt() == null) {
+            Instant now = Instant.now();
+            notification.setAcknowledgedAt(now);
+            notification.setExpiresAt(now.plus(7, ChronoUnit.DAYS));
+            notification.setRead(true);
+        }
+        events.publish(user.getId());
+    }
+
+    @Transactional
+    @Override
+    public void remove(Long id, User user) {
+        Notification notification = getById(id);
+        validateOwner(notification, user);
+        if (notification.isPendingWarning()) throw new BadRequestException();
+        notificationRepository.delete(notification);
+        events.publish(user.getId());
+    }
+
+    @Transactional
+    @Override
+    public void clear(User user) {
+        notificationRepository.clear(user, WARNINGS);
+        events.publish(user.getId());
+    }
+
+    private void validateOwner(Notification notification, User user) {
+        if (!notification.getUser().getId().equals(user.getId())) throw new ForbiddenException(ErrorCode.ACCESS_DENIED);
+    }
+
+    @Transactional
+    @Scheduled(fixedDelay = 60000)
+    public void deleteExpired() {
+        notificationRepository.deleteExpired(Instant.now());
     }
 
     private static String limitTitle(String title) {

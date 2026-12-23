@@ -7,7 +7,8 @@ public record ChatCreateRequest(
         @JsonProperty("lot_id")
         @NotNull
         Long lotId,
-        @NotNull
+        @jakarta.validation.constraints.NotBlank
+        @jakarta.validation.constraints.Size(max = 2000)
         String message
 ) {
 }

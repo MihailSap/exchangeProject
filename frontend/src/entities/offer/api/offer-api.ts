@@ -25,7 +25,12 @@ function parseReference(value: unknown, key: "name" | "title"): OfferReference {
   if (!isRecord(value) || !positiveId(value.id) || !isNonEmptyString(value[key]))
     throw new ApiError("Некорректный ответ о предложении обмена.", 502);
 
-  return { id: value.id, label: value[key] };
+  return { id: value.id, label: value[key],
+    image: typeof value.image === "string" ? value.image : undefined,
+    cost: typeof value.cost === "number" && Number.isFinite(value.cost) ? value.cost : undefined,
+    category: typeof value.category === "string" ? value.category : undefined,
+    region: typeof value.region === "string" ? value.region : undefined,
+  };
 }
 
 function isOfferStatus(value: unknown): value is OfferStatus {
@@ -55,9 +60,11 @@ function parseOffer(value: unknown): ServerOffer {
       ? value.created_at : undefined,
     completedAt: typeof value.completedAt === "string" && Number.isFinite(Date.parse(value.completedAt)) ? value.completedAt : undefined,
     respondedAt: typeof value.respondedAt === "string" && Number.isFinite(Date.parse(value.respondedAt)) ? value.respondedAt : undefined,
-    closedAt: typeof value.closedAt === "string" && Number.isFinite(Date.parse(value.closedAt)) ? value.closedAt : undefined,
+    closedAt: typeof value.closed_at === "string" && Number.isFinite(Date.parse(value.closed_at)) ? value.closed_at : undefined,
     server: {
       initiator, recipient, target, offered, message,
+      myReviewId: positiveId(value.my_review_id) ? value.my_review_id : value.my_review_id === null ? null : undefined,
+      chatId: positiveId(value.chat_id) ? value.chat_id : undefined,
       initiatorCompleted: value.initiatorCompleted === true,
       recipientCompleted: value.recipientCompleted === true,
     },
@@ -166,4 +173,20 @@ export async function submitOfferReview(offerId: number, rating: number, text: s
     throw new ApiError("Сервер не подтвердил публикацию отзыва.", 502);
 
   return data;
+}
+
+export async function markOfferViewed(id: number): Promise<ServerOffer> {
+  const offer = offerEnvelope(await apiRequest(`/offers/${id}/view`, { method: "POST", authenticated: true, fallbackMessage: "Не удалось отметить просмотр предложения." }));
+  cache.clear();
+
+  return offer;
+}
+
+export async function getOfferCounts() {
+  const payload = await apiRequest("/offers/counts", { authenticated: true, cache: "no-store", fallbackMessage: "Не удалось загрузить количество предложений." });
+  const data = isRecord(payload) ? payload.data : null;
+  if (!isRecord(data) || !["incoming", "outgoing", "accepted", "archive", "completed"].every((key) => typeof data[key] === "number" && Number.isSafeInteger(data[key]) && Number(data[key]) >= 0))
+    throw new ApiError("Некорректные данные количества предложений.", 502);
+
+  return { incoming: Number(data.incoming), outgoing: Number(data.outgoing), accepted: Number(data.accepted), archive: Number(data.archive), completed: Number(data.completed) };
 }

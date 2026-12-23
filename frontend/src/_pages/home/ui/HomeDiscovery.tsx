@@ -8,7 +8,7 @@ import styles from "./HomePage.module.scss";
 import type { CatalogItem } from "@/src/entities/lot";
 
 import { useCategories } from "@/src/entities/category/client";
-import { getCatalogPage, RECOMMENDED_ITEMS } from "@/src/entities/lot";
+import { getCatalogPage } from "@/src/entities/lot";
 import { CatalogLotCard } from "@/src/entities/lot/ui";
 import { useSession, updateSessionProfile } from "@/src/entities/session";
 import { ApiError } from "@/src/shared/api/client";
@@ -22,14 +22,15 @@ export function HomeDiscovery() {
   const { state, retry } = useCategories();
   const [lots, setLots] = useState<{ status: "loading" } | { status: "error"; message: string } | { status: "ready"; items: CatalogItem[] }>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const personalized = ready && Boolean(user);
-  const items = personalized ? RECOMMENDED_ITEMS.slice(0, 10) : lots.status === "ready" ? lots.items : [];
+  const personalized = ready && Boolean(user?.emailConfirmed);
+  const items = lots.status === "ready" ? lots.items : [];
+  const empty = ready && lots.status === "ready" && items.length === 0;
   useEffect(() => {
-    if (!ready || personalized) return;
+    if (!ready) return;
 
     let active = true;
     setLots({ status: "loading" });
-    getCatalogPage({ sort: "date_desc", page: 1, per_page: 10 })
+    getCatalogPage({ sort: "date_desc", page: 1, per_page: 10 }, user?.id, personalized)
       .then((page) => {
         if (active) setLots({ status: "ready", items: page.items });
       })
@@ -44,7 +45,7 @@ export function HomeDiscovery() {
     return () => {
       active = false;
     };
-  }, [attempt, notify, ready, personalized]);
+  }, [attempt, notify, ready, personalized, user?.id, user?.region]);
   const track = useRef<HTMLUListElement>(null);
   const [position, setPosition] = useState({ start: true, end: false });
   useEffect(() => {
@@ -155,7 +156,7 @@ export function HomeDiscovery() {
       <section
         className={styles.section}
         aria-labelledby="recommendations-heading"
-        aria-roledescription="карусель"
+        aria-roledescription={items.length ? "карусель" : undefined}
       >
         <div className={styles.sectionHeader}>
           <div>
@@ -167,52 +168,70 @@ export function HomeDiscovery() {
               {personalized ? "Варианты, которые могут подойти под ваши интересы" : "Вещи и услуги, которые можно обменять уже сейчас"}
             </p>
           </div>
-          <Link className={styles.more} href={personalized ? "/recommendations" : "/catalog"}>
-            Смотреть ещё
-            {" "}
-            <Icon name="arrow" />
-          </Link>
-        </div>
-        <div className={styles.carouselControls}>
-          <div>
-            <button
-              type="button"
-              aria-label="Предыдущие лоты"
-              disabled={(!personalized && lots.status !== "ready") || !items.length || position.start}
-              onClick={() => scroll(-1)}
-            >
-              <Icon name="back" />
-            </button>
-            <button
-              type="button"
-              aria-label="Следующие лоты"
-              disabled={(!personalized && lots.status !== "ready") || !items.length || position.end}
-              onClick={() => scroll(1)}
-            >
+          {!empty && (
+            <Link className={styles.more} href={personalized ? "/recommendations" : "/catalog"}>
+              Смотреть ещё
+              {" "}
               <Icon name="arrow" />
-            </button>
-          </div>
+            </Link>
+          )}
         </div>
-        <ul className={styles.carousel} ref={track} aria-label={personalized ? "10 рекомендаций" : "Последние 10 лотов каталога"} aria-busy={!ready || (!personalized && lots.status === "loading")} tabIndex={0}>
-          {!ready || (!personalized && lots.status === "loading") ? (
-            <li>
-              <Loading compact label="Загружаем предложения…" />
-            </li>
-          ) : !personalized && lots.status === "error" ? (
-            <li role="status">
-              <p>{lots.message}</p>
-              <button type="button" className={styles.textButton} onClick={() => setAttempt((value) => value + 1)}>Повторить загрузку</button>
-            </li>
-          ) : items.length === 0 ? (
-            <li>
-              <p>Опубликованных предложений пока нет.</p>
-            </li>
-          ) : items.map((item, index) => (
-            <li key={item.id}>
-              <CatalogLotCard item={item} spacious eager={index < 4} />
-            </li>
-          ))}
-        </ul>
+        {!ready || lots.status === "loading" ? (
+          <div className={styles.discoveryState} aria-busy="true">
+            <Loading compact label="Загружаем предложения…" />
+          </div>
+        ) : lots.status === "error" ? (
+          <div className={styles.discoveryState}>
+            <p role="status">{lots.message}</p>
+            <button type="button" className={styles.textButton} onClick={() => setAttempt((value) => value + 1)}>Повторить загрузку</button>
+          </div>
+        ) : empty ? (
+          <div className={styles.discoveryState}>
+            <span className={styles.discoveryIcon}>
+              <Icon name={personalized ? "search" : "lots"} />
+            </span>
+            <div role="status">
+              <h3>{personalized ? "Пока нет рекомендаций" : "Опубликованных предложений пока нет"}</h3>
+              <p>{personalized ? "Посмотрите другие предложения в каталоге." : "Новые лоты появятся здесь после модерации."}</p>
+            </div>
+            {personalized && (
+              <Link className={styles.more} href="/catalog">
+                Перейти в каталог
+                <Icon name="arrow" />
+              </Link>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className={styles.carouselControls}>
+              <div>
+                <button
+                  type="button"
+                  aria-label="Предыдущие лоты"
+                  disabled={position.start}
+                  onClick={() => scroll(-1)}
+                >
+                  <Icon name="back" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Следующие лоты"
+                  disabled={position.end}
+                  onClick={() => scroll(1)}
+                >
+                  <Icon name="arrow" />
+                </button>
+              </div>
+            </div>
+            <ul className={styles.carousel} ref={track} aria-label={personalized ? "Рекомендации" : "Последние лоты каталога"} tabIndex={0}>
+              {items.map((item, index) => (
+                <li key={item.id}>
+                  <CatalogLotCard item={item} spacious eager={index < 4} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </section>
     </>
   );

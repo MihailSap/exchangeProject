@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: 030-lot-drafts-and-revisions
+      author: exchange
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE lots ALTER COLUMN category_id DROP NOT NULL;
+              ALTER TABLE lots ADD COLUMN revision BIGINT NOT NULL DEFAULT 0;
+              ALTER TABLE lots ADD COLUMN archive_reminder_at TIMESTAMP WITH TIME ZONE;
+              CREATE INDEX idx_lots_archive_due ON lots(status, expires_at);

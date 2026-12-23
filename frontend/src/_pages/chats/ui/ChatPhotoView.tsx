@@ -4,6 +4,7 @@ import styles from "./ChatPhotoView.module.scss";
 
 import type { ChatPhoto } from "@/src/entities/chat";
 
+import { apiRequest } from "@/src/shared/api/client";
 import { AssetImage } from "@/src/shared/ui/asset-image";
 import { Icon } from "@/src/shared/ui/icon";
 import { Modal } from "@/src/shared/ui/modal";
@@ -12,16 +13,26 @@ export function ChatPhotoImage({ photo, alt, large = false }: { photo: ChatPhoto
   const [url, setUrl] = useState<string>();
   const { source } = photo;
 
+  const privateImage = typeof source === "string" && /^\/chats\/[1-9]\d*\/messages\/[1-9]\d*\/photos\/\d+$/.test(source);
   useEffect(() => {
-    if (typeof source === "string") return;
+    if (typeof source === "string" && !privateImage) return;
 
-    const objectUrl = URL.createObjectURL(source);
-    setUrl(objectUrl);
+    let active = true;
+    let objectUrl = "";
+    const request = typeof source === "string" ? apiRequest(source, { authenticated: true, responseType: "blob" }) : Promise.resolve(source);
+    void request.then((blob) => {
+      if (active && blob instanceof Blob) {
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      }
+    }).catch(() => undefined);
 
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [source]);
-
-  const src = typeof source === "string" ? source : url;
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [source, privateImage]);
+  const src = typeof source === "string" && !privateImage ? source : url;
 
   return src ? (
     <AssetImage

@@ -26,7 +26,7 @@ public class ComplaintMapper {
                 mapToUserInfo(complaint.getAuthor()),
                 mapToLotInfo(complaint.getTargetLot()),
                 mapToUserInfo(complaint.getTargetUser()),
-                mapToMessageInfo(complaint.getTargetMessage()),
+                mapToMessageInfo(complaint.getTargetMessage(), complaint.getMessageSnapshot(), complaint.getId()),
                 complaint.getReason(),
                 complaint.getCustomReason(),
                 complaint.getComment(),
@@ -38,7 +38,8 @@ public class ComplaintMapper {
                 complaint.getProcessedAt(),
                 mapToUserInfo(complaint.getModerator()),
                 mapToModeratorDecision(complaint.getStatus()),
-                complaint.getModeratorComment()
+                complaint.getModeratorComment(),
+                complaint.getAppliedActions() == null || complaint.getAppliedActions().isBlank() ? List.of() : List.of(complaint.getAppliedActions().split(","))
         );
     }
 
@@ -70,18 +71,19 @@ public class ComplaintMapper {
         );
     }
 
-    private ComplaintResponse.MessageInfo mapToMessageInfo(Message message) {
+    private ComplaintResponse.MessageInfo mapToMessageInfo(Message message, String snapshot, Long complaintId) {
         if (message == null) {
             return null;
         }
 
         return new ComplaintResponse.MessageInfo(
                 message.getId(),
-                message.getText(),
+                snapshot == null ? message.getText() : snapshot,
                 message.getCreatedAt(),
                 message.getEditedAt(),
                 mapToUserInfo(message.getSender()),
-                mapToChatInfo(message.getChat())
+                mapToChatInfo(message.getChat()),
+                java.util.stream.IntStream.range(0, message.getPhotos().size()).mapToObj(index -> new ComplaintResponse.AttachmentInfo((long) index + 1, "/complaints/" + complaintId + "/message-photos/" + index)).toList()
         );
     }
 
@@ -104,7 +106,7 @@ public class ComplaintMapper {
     ) {
         return new ComplaintResponse.AttachmentInfo(
                 attachment.getId(),
-                attachment.getUrl()
+                "/complaints/attachments/" + attachment.getId()
         );
     }
 

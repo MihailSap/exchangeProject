@@ -84,9 +84,19 @@ public class UserServiceImpl implements UserService {
 
     @Transactional
     @Override
-    public User freezeUser(User user, String frozenReason) {
+    public User freezeUser(User user, String frozenReason, Long moderatorId) {
+        user = userRepository.findForUpdate(user.getId()).orElseThrow(() -> new ru.urfu.exchangeProject.exception.customEx.NotFoundException(ru.urfu.exchangeProject.dto.exceptions.ErrorCode.NOT_FOUND_EXCEPTION));
+        if (user.getRole() == Role.ADMIN || frozenReason == null || frozenReason.trim().length() < 3
+                || frozenReason.trim().length() > 500) {
+            throw new BadRequestException();
+        }
+        if (user.getStatus() == UserStatus.FROZEN) {
+            throw new UserConflictException();
+        }
+        frozenReason = frozenReason.trim();
         user.setStatus(UserStatus.FROZEN);
         user.setFrozenAt(Instant.now());
+        user.setFrozenById(moderatorId);
         user.setFrozenReason(frozenReason);
 
         User frozenUser = userRepository.save(user);
@@ -94,19 +104,24 @@ public class UserServiceImpl implements UserService {
         offerService.rejectPendingOffersForUser(frozenUser);
         notificationService.create(
                 frozenUser, NotificationType.ACCOUNT_FREEZE, NotificationPriority.CRITICAL, "Ваш аккаунт заморожен",
-                "Ваш аккаунт заморожен. Причина: " + frozenReason + ". Для разморозки обратитесь в поддержку.", null);
+                "Ваш аккаунт заморожен. Причина: " + frozenReason + ".", null);
 
         return frozenUser;
     }
 
+    @Transactional
     @Override
     public User unfreezeUser(User user) {
+        user = userRepository.findForUpdate(user.getId()).orElseThrow(() -> new ru.urfu.exchangeProject.exception.customEx.NotFoundException(ru.urfu.exchangeProject.dto.exceptions.ErrorCode.NOT_FOUND_EXCEPTION));
+        if (user.getStatus() != UserStatus.FROZEN) {
+            throw new UserConflictException();
+        }
         user.setStatus(UserStatus.ACTIVE);
         user.setFrozenAt(null);
+        user.setFrozenById(null);
         user.setFrozenReason(null);
-        offerService.rejectPendingOffersForUser(user);
         notificationService.create(
-                user, NotificationType.ACCOUNT_UNFREEZE, NotificationPriority.CRITICAL, "Ваш аккаунт был разморожен.",
+                user, NotificationType.ACCOUNT_UNFREEZE, NotificationPriority.IMPORTANT, "Ваш аккаунт был разморожен.",
                 "Ваш аккаунт был разморожен. Все функции сайта снова доступны Вам", null);
         return userRepository.save(user);
     }
@@ -167,6 +182,7 @@ public class UserServiceImpl implements UserService {
         return userRepository.save(user);
     }
 
+    @Transactional
     @Override
     public User deleteAvatar(User user) {
         String avatarUrl = user.getAvatarUrl();

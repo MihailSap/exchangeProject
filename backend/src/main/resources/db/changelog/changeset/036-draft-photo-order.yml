@@ -1,0 +1,7 @@
+databaseChangeLog:
+  - changeSet:
+      id: 036-draft-photo-order
+      author: exchange
+      changes:
+        - sql:
+            sql: ALTER TABLE lot_photo ADD COLUMN position INTEGER

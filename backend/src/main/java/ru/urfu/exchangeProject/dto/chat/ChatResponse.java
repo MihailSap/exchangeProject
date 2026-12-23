@@ -13,6 +13,9 @@ public record ChatResponse(
         MessageShortResponse lastMessage,
         @JsonProperty("unread_count")
         int unreadCount,
-        String status
+        String status,
+        @JsonProperty("can_send") boolean canSend,
+        ru.urfu.exchangeProject.dto.offer.OfferResponse offer,
+        @JsonProperty("offer_ids") java.util.List<Long> offerIds
 ) {
 }

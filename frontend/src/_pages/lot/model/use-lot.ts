@@ -5,12 +5,12 @@ import { useEffect, useState } from "react";
 
 import type { Lot } from "@/src/entities/lot";
 
-import { getFixtureLot, getLot } from "@/src/entities/lot";
+import { getLot } from "@/src/entities/lot";
 import { useSession, updateSessionProfile } from "@/src/entities/session";
 import { ApiError } from "@/src/shared/api/client";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
 
-export function useLot(id?: number, edit = false, localLot?: Lot, fixture = false, showNotFound = false) {
+export function useLot(id?: number, edit = false, showNotFound = false) {
   const { user, ready } = useSession();
   const userId = user?.id;
   const router = useRouter();
@@ -21,7 +21,7 @@ export function useLot(id?: number, edit = false, localLot?: Lot, fixture = fals
   const [missing, setMissing] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (localLot || !ready) return;
+    if (!ready) return;
 
     if (!userId && (edit || !id)) {
       router.replace("/login");
@@ -36,13 +36,11 @@ export function useLot(id?: number, edit = false, localLot?: Lot, fixture = fals
     const request = async () => {
       const profile = userId ? await updateSessionProfile() : null;
       const next = id
-        ? fixture
-          ? getFixtureLot(id) ?? null
-          : await getLot(id).catch((error: unknown) => {
-            if (showNotFound && error instanceof ApiError && error.status === 404) return null;
+        ? await getLot(id).catch((error: unknown) => {
+          if (showNotFound && error instanceof ApiError && error.status === 404) return null;
 
-            throw error;
-          })
+          throw error;
+        })
         : null;
 
       return { profile, next };
@@ -76,7 +74,7 @@ export function useLot(id?: number, edit = false, localLot?: Lot, fixture = fals
           profile?.role !== "ADMIN" &&
           (next?.status === "DELETED" ||
             (next &&
-              ["DRAFT", "MODERATION", "REJECTED"].includes(next.status) &&
+              ["DRAFT", "MODERATION", "REJECTED", "HIDDEN"].includes(next.status) &&
               next.owner.id !== profile?.id))
         ) {
           router.replace("/");
@@ -103,12 +101,12 @@ export function useLot(id?: number, edit = false, localLot?: Lot, fixture = fals
     return () => {
       active = false;
     };
-  }, [ready, userId, id, edit, localLot, fixture, showNotFound, router, notify, attempt]);
+  }, [ready, userId, id, edit, showNotFound, router, notify, attempt]);
 
   return {
-    lot: localLot ?? lot,
+    lot,
     setLot,
-    loaded: Boolean(localLot) || loaded,
+    loaded,
     error,
     missing,
     retry: () => setAttempt((current) => current + 1),

@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 
 import complaintStyles from "./AdminComplaints.module.scss";
 import styles from "./Administration.module.scss";
-import { recordDecision } from "../model/decision-log";
 
 import type { Complaint, ComplaintAction, ComplaintDecision, ComplaintPhoto } from "@/src/entities/complaint";
 import type { FormEvent } from "react";
@@ -16,7 +15,6 @@ import {
 } from "@/src/entities/complaint";
 import { getLot } from "@/src/entities/lot";
 import { readSession } from "@/src/entities/session";
-import { dataSources } from "@/src/shared/config/data-sources";
 import { FormField } from "@/src/shared/ui/form-field";
 import { Modal } from "@/src/shared/ui/modal";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
@@ -33,10 +31,10 @@ export function ComplaintReviewDialog({ complaint, userId, onClose, onSaved, onD
   const [busy, setBusy] = useState(false);
   const [objectPhotos, setObjectPhotos] = useState<ComplaintPhoto[] | undefined>(complaint.target.photos);
   const accepted = status === "ACCEPTED";
-  const valid = status === "REJECTED" || (accepted && actions.length > 0 && Boolean(note.trim()));
+  const valid = Boolean(note.trim()) && (status === "REJECTED" || (accepted && actions.length > 0));
 
   useEffect(() => {
-    if (dataSources.complaints !== "api" || complaint.target.type !== "LOT") return;
+    if (complaint.target.type !== "LOT") return;
 
     let active = true;
     void getLot(Number(complaint.target.id)).then((lot) => {
@@ -65,17 +63,6 @@ export function ComplaintReviewDialog({ complaint, userId, onClose, onSaved, onD
         status: status as ComplaintDecision["status"], actions, note,
       });
       notify({ kind: "success", title: "Решение сохранено" });
-      recordDecision({ action: status === "ACCEPTED" ? "Жалоба удовлетворена" : "Жалоба отклонена", target: complaint.target.label, href: complaint.target.href, reason: note.trim() });
-      if (status === "ACCEPTED") {
-        for (const action of actions) {
-          const label = action === "WARN_USER"
-            ? dataSources.complaints === "mock" ? "Предупреждение отправлено" : "Решение о предупреждении пользователя"
-            : action === "FREEZE_ACCOUNT" ? "Решение о заморозке аккаунта" : "Решение о скрытии лота";
-
-          recordDecision({ action: label, target: action === "HIDE_LOT" ? complaint.target.label : complaint.target.subject.name, reason: note.trim() });
-        }
-      }
-
       onSaved();
     } catch (failure) {
       if (onDenied(failure)) return;

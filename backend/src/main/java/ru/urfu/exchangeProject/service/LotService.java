@@ -19,7 +19,13 @@ public interface LotService {
 
     List<Lot> getSimilar(Lot lot);
 
+    Lot getForUpdate(long id) throws LotNotFoundException;
+
     Lot getById(long id) throws LotNotFoundException;
+
+    Lot saveDraft(Lot draft, ru.urfu.exchangeProject.dto.lot.LotDraftRequest request, User user) throws CategoryNotFound;
+    Lot submitDraft(Lot draft);
+    Lot hide(Lot lot, String reason);
 
     Lot create(LotCreateRequest lotCreateRequest, String region, User user) throws CategoryNotFound;
 

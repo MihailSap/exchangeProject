@@ -133,14 +133,4 @@ public class AuthController {
         authService.resendConfirmation();
     }
 
-    @SecurityRequirement(name = "bearerAuth")
-    @Operation(description = "Моковое подтверждение email")
-    @PostMapping("/confirm-email/mock")
-    public BaseResponse<EmailConfirmResponse> confirmEmailMock() throws UserNotFoundException {
-        String email = authService.getAuthenticatedUserEmail();
-        User user = userService.getByEmail(email);
-
-        EmailConfirmResponse response = authService.confirmEmail(user);
-        return new BaseResponse<>(response);
-    }
 }

@@ -1,16 +1,19 @@
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ChatComposer } from "./ChatComposer";
 import { ChatDetails, ChatLotThumbnail, ChatStatus, actionLabels } from "./ChatDetails";
 import { ChatHistory } from "./ChatHistory";
-import { ChatProposal } from "./ChatProposal";
 import styles from "./ChatWorkspace.module.scss";
+import { useChatHistory } from "../model/use-chat-history";
 
-import type { Chat, ChatAction, ChatLot } from "@/src/entities/chat";
+import type { Chat, ChatAction } from "@/src/entities/chat";
 
-import { changeChatOffer, describeChat, markChatRead, proposeExchange, sendMessage, unreadCount } from "@/src/entities/chat";
+import { describeChat, markServerChatRead, sendServerMessage } from "@/src/entities/chat";
+import { changeOffer } from "@/src/entities/offer";
 import { readSession, useSession } from "@/src/entities/session";
+import { publishAccountRefresh } from "@/src/shared/api/account-events";
 import { Avatar } from "@/src/shared/ui/avatar";
 import { Icon } from "@/src/shared/ui/icon";
 import { Modal } from "@/src/shared/ui/modal";
@@ -24,13 +27,13 @@ export function ChatThread({ account, chat, mobileOpen, backHref, messageId }: {
   messageId?: string;
 }) {
   const { notify } = useToast();
+  const router = useRouter();
+  const history = useChatHistory(account, chat.id, messageId);
   const { user } = useSession();
   const writable = user?.id === account && user.status === "ACTIVE" && user.emailConfirmed === true;
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [proposing, setProposing] = useState(false);
   const title = useRef<HTMLAnchorElement>(null);
   const state = describeChat(chat);
-  const lastUnread = unreadCount(chat) ? chat.messages.findLast((message) => message.author === "partner")?.at : undefined;
   const { id } = chat;
 
   useEffect(() => {
@@ -38,29 +41,17 @@ export function ChatThread({ account, chat, mobileOpen, backHref, messageId }: {
     if (mobileOpen && phone.matches) title.current?.focus();
   }, [mobileOpen]);
 
-  useEffect(() => {
-    if (lastUnread === undefined) return;
+  const readVisible = useCallback(async (ids: string[]) => {
+    try {
+      await markServerChatRead(id, ids);
 
-    const through = lastUnread;
-    const phone = window.matchMedia("(max-width: 600px)");
+      return true;
+    } catch (cause) {
+      notify({ kind: "error", title: cause instanceof Error ? cause.message : "Не удалось отметить сообщения прочитанными." });
 
-    function read() {
-      if ((phone.matches && !mobileOpen) || document.visibilityState !== "visible") return;
-
-      void markChatRead(account, id, through).catch((cause: unknown) => notify({
-        kind: "error", title: cause instanceof Error ? cause.message : "Не удалось отметить сообщения прочитанными.",
-      }));
+      return false;
     }
-
-    read();
-    phone.addEventListener("change", read);
-    document.addEventListener("visibilitychange", read);
-
-    return () => {
-      phone.removeEventListener("change", read);
-      document.removeEventListener("visibilitychange", read);
-    };
-  }, [account, id, lastUnread, mobileOpen, notify]);
+  }, [id, notify]);
 
   function checkSession(finish = false) {
     const user = readSession()?.user;
@@ -71,26 +62,15 @@ export function ChatThread({ account, chat, mobileOpen, backHref, messageId }: {
   async function act(action: ChatAction) {
     try {
       checkSession(action === "confirm" || action === "fail");
-      await changeChatOffer(account, id, action);
-      notify({ kind: "success", title: action === "resume" ? "Переписка возобновлена" : "Статус обмена обновлён" });
+      if (!chat.offer?.reference) return false;
+
+      await changeOffer(chat.offer.reference, action === "confirm" ? "complete" : action);
+      publishAccountRefresh();
+      notify({ kind: "success", title: "Статус обмена обновлён" });
 
       return true;
     } catch (cause: unknown) {
       notify({ kind: "error", title: cause instanceof Error ? cause.message : actionLabels[action] });
-
-      return false;
-    }
-  }
-
-  async function propose(lots: ChatLot[]) {
-    try {
-      checkSession();
-      await proposeExchange(account, id, lots);
-      notify({ kind: "success", title: "Предложение отправлено" });
-
-      return true;
-    } catch (cause: unknown) {
-      notify({ kind: "error", title: cause instanceof Error ? cause.message : "Не удалось отправить предложение." });
 
       return false;
     }
@@ -101,10 +81,6 @@ export function ChatThread({ account, chat, mobileOpen, backHref, messageId }: {
       chat={chat}
       writable={writable}
       onAction={act}
-      onPropose={() => {
-        setDetailsOpen(false);
-        setProposing(true);
-      }}
     />
   );
 
@@ -143,8 +119,9 @@ export function ChatThread({ account, chat, mobileOpen, backHref, messageId }: {
           </span>
           <Icon name="arrowUpRight" />
         </Link>
-        <ChatHistory chat={chat} messageId={messageId} />
-        {(state.archived || !writable) ? (
+        <ChatHistory chat={{ ...chat, messages: history.messages }} messageId={messageId} hasMore={history.hasMore} onOlder={history.older} hasNewer={history.hasNewer} onNewer={history.newer} mobileOpen={mobileOpen} onRead={readVisible} />
+        {history.error && <button type="button" className={styles.secondary} onClick={history.retry}>{history.error} Повторить</button>}
+        {(state.archived || !writable || chat.canSend === false) ? (
           <div className={styles.readOnly}>
             <Icon name="chat" />
             <span>{state.archived ? "Переписка в архиве. История сообщений доступна для чтения." : "История сообщений доступна для чтения."}</span>
@@ -152,7 +129,9 @@ export function ChatThread({ account, chat, mobileOpen, backHref, messageId }: {
         ) : <ChatComposer onSend={(text, photos) => {
           checkSession();
 
-          return sendMessage(account, chat, { id: crypto.randomUUID(), author: "self", text, photos, at: Date.now() });
+          return sendServerMessage(chat, text, photos, account).then((chatId) => {
+            if (chatId !== chat.id) router.replace(`/chats?chat=${chatId}`);
+          });
         }}
         />}
       </section>
@@ -164,7 +143,6 @@ export function ChatThread({ account, chat, mobileOpen, backHref, messageId }: {
         {details}
       </aside>
       {detailsOpen && <Modal title="Детали обмена" onClose={() => setDetailsOpen(false)}>{details}</Modal>}
-      {proposing && <ChatProposal account={account} onClose={() => setProposing(false)} onPropose={propose} />}
     </>
   );
 }

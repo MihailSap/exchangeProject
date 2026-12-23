@@ -1,6 +1,6 @@
 export type ChatLotStatus =
   | "ACTIVE" | "ARCHIVED" | "DELETED" | "COMPLETED" | "MODERATION" | "IN_EXCHANGE"
-  | "DRAFT" | "REJECTED";
+  | "DRAFT" | "REJECTED" | "HIDDEN";
 
 export type ChatLot = {
   id: string;
@@ -25,6 +25,8 @@ export type ChatMessage = {
   text: string;
   at: number;
   photos: ChatPhoto[];
+  readAt?: number;
+  incoming?: boolean;
 };
 
 export type ChatOffer = {
@@ -42,11 +44,13 @@ export type Chat = {
   partner: ChatPartner;
   lot: ChatLot;
   messages: ChatMessage[];
-  readThrough: number;
+  unreadTotal?: number;
+  lastMessage?: ChatMessage;
+  canSend?: boolean;
+  ownsLot?: boolean;
+  archived?: boolean;
+  offerIds?: number[];
   offer?: ChatOffer;
-  resumed?: boolean;
-  reply?: string;
-  pendingReply?: ChatMessage;
 };
 
-export type ChatAction = "accept" | "reject" | "cancel" | "confirm" | "fail" | "resume";
+export type ChatAction = "accept" | "reject" | "cancel" | "confirm" | "fail";

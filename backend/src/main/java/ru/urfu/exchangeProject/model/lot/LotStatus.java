@@ -8,5 +8,6 @@ public enum LotStatus {
     ARCHIVED,
     IN_EXCHANGE,
     COMPLETED,
-    DELETED
+    DELETED,
+    HIDDEN
 }

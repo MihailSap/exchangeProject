@@ -9,6 +9,9 @@ import java.net.MalformedURLException;
 public interface FileService {
 
     String save(MultipartFile file);
+    String savePrivate(MultipartFile file);
+    String saveChatImage(MultipartFile file);
+    Resource getPrivateResource(String fileTitle) throws MalformedURLException, NotFoundException;
 
     void delete(String fileName);
 

@@ -8,16 +8,17 @@ import { getLotList } from "@/src/entities/lot";
 import { ApiError } from "@/src/shared/api/client";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
 
-type CountedStatus = "all" | "ACTIVE" | "MODERATION" | "ARCHIVED";
+type CountedStatus = "all" | "ACTIVE" | "MODERATION" | "ARCHIVED" | "DRAFT";
 
 export type ProfileLotFilter = CountedStatus | "COMPLETED";
 
 const pageSize = 12;
 const ownStatuses: Record<CountedStatus, readonly [LotStatus, ...LotStatus[]]> = {
-  all: ["ACTIVE", "MODERATION", "ARCHIVED", "REJECTED", "DRAFT", "IN_EXCHANGE", "COMPLETED"],
+  all: ["ACTIVE", "MODERATION", "ARCHIVED", "REJECTED", "DRAFT", "IN_EXCHANGE", "COMPLETED", "HIDDEN"],
   ACTIVE: ["ACTIVE"],
   MODERATION: ["MODERATION"],
   ARCHIVED: ["ARCHIVED"],
+  DRAFT: ["DRAFT"],
 };
 
 function getProfileLots(id: number, own: boolean, filter: CountedStatus, page: number, perPage = pageSize) {
@@ -35,6 +36,7 @@ function profileCounts(statusCounts: LotStatusCounts): Record<CountedStatus, num
     ACTIVE: statusCounts.ACTIVE,
     MODERATION: statusCounts.MODERATION,
     ARCHIVED: statusCounts.ARCHIVED,
+    DRAFT: statusCounts.DRAFT,
   };
 }
 

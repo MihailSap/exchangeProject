@@ -70,6 +70,7 @@ export function getProtectedImage(name: string): Promise<Blob> {
 
   const promise = apiRequest(`/files/image/${encodeURIComponent(name)}`, {
     responseType: "blob",
+    authenticated: Boolean(tokens),
   })
     .then((result) => {
       if (!(result instanceof Blob) || !result.type.startsWith("image/"))

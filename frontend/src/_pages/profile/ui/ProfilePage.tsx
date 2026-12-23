@@ -5,11 +5,9 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { CompletedPanel } from "./CompletedPanel";
 import { LotCard } from "./LotCard";
 import styles from "./ProfilePage.module.scss";
 import { ReviewsPanel } from "./ReviewsPanel";
-import { DEMO_EXCHANGES, DEMO_REVIEWS, DEMO_SENT_REVIEWS } from "../model/demo-data";
 import { useProfileLots } from "../model/use-profile-lots";
 
 import type { LotAction } from "./LotCard";
@@ -20,12 +18,10 @@ import type { IconName } from "@/src/shared/ui/icon";
 import type { ReactNode } from "react";
 
 import { getLotPath, republishLot } from "@/src/entities/lot";
-import { serverOffers } from "@/src/entities/offer";
 import { getPublicProfile, resendConfirmation } from "@/src/entities/profile";
 import { updateSessionProfile, useSession } from "@/src/entities/session";
 import { HelpDialog } from "@/src/features/help";
 import { DeleteLotDialog as LotDialog } from "@/src/features/lot-management";
-import { useNotifications } from "@/src/features/notifications";
 import { useOfferCounts } from "@/src/features/offer-flow";
 import { ProfileSettings } from "@/src/features/profile-settings";
 import { ReportButton } from "@/src/features/report";
@@ -48,15 +44,15 @@ const completedOfferStatuses = ["COMPLETED"] as const;
 const FILTERS: { value: ProfileLotFilter; label: string }[] = [
   { value: "all", label: "Все лоты" },
   { value: "ACTIVE", label: "Активные" },
+  { value: "DRAFT", label: "Черновики" },
   { value: "MODERATION", label: "На модерации" },
   { value: "ARCHIVED", label: "Архив" },
   { value: "COMPLETED", label: "Завершённые" },
 ];
 
-export function ProfilePage({ userId, notFoundContent, chatReference }: {
+export function ProfilePage({ userId, notFoundContent }: {
   userId?: number;
   notFoundContent?: ReactNode;
-  chatReference?: { profile: UserProfile; lots: { lot: Lot; path: string }[] };
 }) {
   const own = userId === undefined;
   const { user, ready, setUser } = useSession();
@@ -65,7 +61,6 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
   const pathname = usePathname();
   const search = useSearchParams();
   const { notify } = useToast();
-  const { receive } = useNotifications();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [help, setHelp] = useState(false);
@@ -75,18 +70,18 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
   const [now, setNow] = useState(0);
   const requestedSection = search.get("section");
   const section: Section =
-    requestedSection === "reviews" && !chatReference
+    requestedSection === "reviews"
       ? "reviews"
       : own && requestedSection === "settings"
         ? "settings"
         : "lots";
 
-  const filters = own ? FILTERS : FILTERS.filter(({ value }) => value === "all" || (!chatReference && !serverOffers && value === "COMPLETED"));
+  const filters = own ? FILTERS : FILTERS.filter(({ value }) => value === "all");
   const requestedFilter = search.get("status");
   const filter = filters.find(({ value }) => value === requestedFilter)?.value ?? "all";
 
   useEffect(() => {
-    if (!ready || chatReference) return;
+    if (!ready) return;
 
     if (own && !viewerId) {
       router.replace("/login");
@@ -137,7 +132,7 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
     return () => {
       active = false;
     };
-  }, [ready, viewerId, userId, own, router, notify, attempt, notFoundContent, chatReference]);
+  }, [ready, viewerId, userId, own, router, notify, attempt, notFoundContent]);
 
   useEffect(() => {
     if (!resendAt) return;
@@ -180,7 +175,7 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
   }
 
   const profile =
-    chatReference?.profile ?? (state.status === "ready"
+    (state.status === "ready"
       ? own && user
         ? { ...user, emailConfirmed: user.emailConfirmed ?? false }
         : state.profile.id === userId ? state.profile : null
@@ -189,15 +184,15 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
   useEffect(() => {
     if (profile) document.title = own ? "Меняемся - Личный кабинет" : `Меняемся - ${profile.name}`;
   }, [own, profile?.name]);
-  const reportProfileId = chatReference ? pathname.split("/").at(-1) : profile ? String(profile.id) : undefined;
+  const reportProfileId = profile ? String(profile.id) : undefined;
   const canManage = own && user?.status === "ACTIVE" && profile?.emailConfirmed === true;
-  const lotOwnerId = !chatReference && profile && section === "lots" && (own ? profile.id === viewerId : viewerId !== userId)
+  const lotOwnerId = profile && section === "lots" && (own ? profile.id === viewerId : viewerId !== userId)
     ? profile.id
     : undefined;
 
   const lotList = useProfileLots(lotOwnerId, own, section === "lots" ? filter : null);
-  const visibleLots = chatReference?.lots ?? lotList.lots.map((lot) => ({ lot, path: getLotPath(lot) }));
-  const lotsLoading = !chatReference && lotList.loading;
+  const visibleLots = lotList.lots.map((lot) => ({ lot, path: getLotPath(lot) }));
+  const lotsLoading = lotList.loading;
   const accessError = lotList.error?.status;
 
   useEffect(() => {
@@ -206,17 +201,9 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
     if (accessError === 403) router.replace("/");
   }, [accessError, own, router]);
 
-  const reviews = DEMO_REVIEWS;
-  const sentReviews = DEMO_SENT_REVIEWS.map((review) => ({
-    ...review,
-    authorId: profile?.id ?? 1,
-    authorName: profile?.name ?? review.authorName,
-  }));
-
-  const exchanges = DEMO_EXCHANGES;
   const completedCount = useOfferCounts(own ? viewerId : undefined, true)?.completed;
   const count = (status: ProfileLotFilter) =>
-    status === "COMPLETED" ? (own ? completedCount ?? "—" : exchanges.length) : chatReference?.lots.length ?? lotList.counts[status] ?? "—";
+    status === "COMPLETED" ? (completedCount ?? "—") : lotList.counts[status] ?? "—";
 
   async function onAction(action: LotAction, lot: Lot) {
     if (action === "view") {
@@ -237,17 +224,8 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
 
     if (action === "republish") {
       try {
-        const updated = await republishLot(lot);
+        await republishLot(lot);
         lotList.reload();
-        if (action === "republish")
-          receive({
-            id: `republished:${lot.id}:${updated.published_at}`,
-            type: "LOT_REPUBLISHED",
-            lotId: lot.id,
-            lotPath: getLotPath(lot),
-            lotTitle: lot.title,
-            createdAt: new Date().toISOString(),
-          });
 
         notify({
           kind: "success",
@@ -336,7 +314,7 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
                 {(
                   [
                     { id: "lots", label: own ? "Мои лоты" : "Лоты пользователя", icon: "lots" },
-                    ...(chatReference ? [] : [{ id: "reviews", label: "Отзывы и рейтинг", icon: "star" }]),
+                    { id: "reviews", label: "Отзывы и рейтинг", icon: "star" },
                     ...(own
                       ? [{ id: "settings", label: "Настройки профиля", icon: "settings" }]
                       : []),
@@ -383,7 +361,7 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
               {section === "settings" && own && user ? (
                 <ProfileSettings key={user.id} user={user} onSaved={setUser} />
               ) : section === "reviews" ? (
-                <ReviewsPanel key={`${viewerId}:${profile.id}`} profile={profile} viewerId={viewerId} reviews={reviews} sentReviews={sentReviews} />
+                <ReviewsPanel key={`${viewerId}:${profile.id}`} profile={profile} viewerId={viewerId} />
               ) : (
                 <>
                   <div className={styles.contentHeading}>
@@ -433,7 +411,7 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
                             },
                           ]
                           : []),
-                        ...(!chatReference && (own || !serverOffers) ? [{
+                        ...(own ? [{
                           label: "Завершённые обмены",
                           status: "COMPLETED",
                           icon: "completed",
@@ -476,8 +454,7 @@ export function ProfilePage({ userId, notFoundContent, chatReference }: {
                   </nav>
                   {filter === "COMPLETED" ? (
                     <div className={styles.completed}>
-                      {own ? <OfferFeed key={profile.id} viewerId={profile.id} statuses={completedOfferStatuses} empty="Завершённых обменов пока нет." />
-                        : <CompletedPanel exchanges={exchanges} />}
+                      {own && <OfferFeed key={profile.id} viewerId={profile.id} statuses={completedOfferStatuses} empty="Завершённых обменов пока нет." />}
                     </div>
                   ) : visibleLots.length ? (
                     <>

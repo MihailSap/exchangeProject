@@ -26,20 +26,32 @@ public class Lot extends BaseEntity {
     @Enumerated(EnumType.STRING)
     private DeliveryMethod deliveryMethod;
     private BigDecimal estimatedCost;
+    @org.hibernate.annotations.Formula("(select coalesce(avg(r.rating), -1) from reviews r where r.recipient_id = user_id)")
+    private Double ownerRating;
+    public Double getOwnerRating() { return ownerRating; }
     @Enumerated(EnumType.STRING)
     private LotStatus status;
     private String rejectReason;
     private Instant publishedAt;
     private Instant expiresAt;
     private Instant archivedAt;
+    private Instant archiveReminderAt;
+    private String draftKey;
+    public String getDraftKey() { return draftKey; }
+    public void setDraftKey(String draftKey) { this.draftKey = draftKey; }
+    @Version
+    private long revision;
+    public long getRevision() { return revision; }
+    public Instant getArchiveReminderAt() { return archiveReminderAt; }
+    public void setArchiveReminderAt(Instant archiveReminderAt) { this.archiveReminderAt = archiveReminderAt; }
     private Instant createdAt;
     private Instant updatedAt;
     private Instant deletedAt;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "category_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id")
     private Category category;
     @OneToMany(mappedBy = "lot")
     private List<LotPhoto> lotPhotoList = new ArrayList<>();

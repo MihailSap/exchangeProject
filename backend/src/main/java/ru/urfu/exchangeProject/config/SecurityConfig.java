@@ -64,11 +64,15 @@ public class SecurityConfig {
                                     new ExceptionErrorResponse(ErrorCode.ACCESS_DENIED, "Недостаточно прав для выполнения операции.", null)));
                         }))
                 .authorizeHttpRequests(authz -> authz
+                        .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC, jakarta.servlet.DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/v1/users/me", "/api/v1/users/me/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/{userId:[0-9]+}").permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/v1/users/{userId:[0-9]+}/reviews",
+                                "/api/v1/users/{userId:[0-9]+}/reviews/distribution",
+                                "/api/v1/lots/{lotId:[0-9]+}/estimate",
+                                "/api/v1/lots/{lotId:[0-9]+}/similar",
                                 "/api/v1/reviews/{reviewId:[0-9]+}"
                         ).permitAll()
                         .requestMatchers(

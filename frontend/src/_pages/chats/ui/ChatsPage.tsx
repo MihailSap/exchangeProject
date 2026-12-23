@@ -8,12 +8,14 @@ import { ChatList } from "./ChatList";
 import { ChatThread } from "./ChatThread";
 import styles from "./ChatWorkspace.module.scss";
 import { useChatAccess } from "../model/use-chat-access";
-import { useChatLot, useChatLotUpdates } from "../model/use-chat-lot";
+import { useChatLot } from "../model/use-chat-lot";
 import { useChatOffer } from "../model/use-chat-offer";
-import { useChatAlerts, useChats } from "../model/use-chats";
+import { useChats } from "../model/use-chats";
 
-import { describeChat, getChatLot, unreadCount } from "@/src/entities/chat";
+import { describeChat, getServerChat } from "@/src/entities/chat";
 import { useSession } from "@/src/entities/session";
+import { subscribeAccountEvents } from "@/src/shared/api/account-events";
+import { ApiError } from "@/src/shared/api/client";
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
 import { Icon } from "@/src/shared/ui/icon";
 import { Loading } from "@/src/shared/ui/loading";
@@ -33,40 +35,59 @@ function Workspace({ account }: { account: number }) {
   const router = useRouter();
   const { user } = useSession();
   const params = useSearchParams();
-  const { chats, failure, retry } = useChats(account);
   const [search, setSearch] = useState("");
-  const [defaultChats, setDefaultChats] = useState<{ active?: string; archive?: string }>({});
   const requested = params.get("chat");
   const offerId = requested ? null : params.get("offer");
   const lotId = requested || offerId ? null : params.get("lot");
-  const fixturePartner = lotId ? getChatLot(lotId)?.partner.id : undefined;
-  const byLot = lotId ? chats?.find((chat) => chat.lot.id === lotId && (!fixturePartner || chat.partner.id === fixturePartner)) : undefined;
-  const { result, retry: retryLot } = useChatLot(account, user?.status === "FROZEN" ? null : lotId, byLot);
-  const byId = requested ? chats?.find((chat) => chat.id === requested) : byLot;
-  const folderKey = params.get("folder") === "archive" ? "archive" : "active";
-  const defaultFolder = chats?.filter((chat) => describeChat(chat).archived === (folderKey === "archive"));
-  const defaultChat = defaultFolder?.find((chat) => chat.id === defaultChats[folderKey]) ?? defaultFolder?.[0];
-  const defaultId = defaultChat?.id;
-  const offer = useChatOffer(account, offerId, (byId ?? (!requested && !lotId && !offerId ? defaultChat : undefined))?.offer?.reference);
-  const explicit = offerId ? chats?.find((chat) => chat.id === offer.chatId) : byId;
-  const archived = explicit ? describeChat(explicit).archived : params.get("folder") === "archive";
-  const folder = chats?.filter((chat) => describeChat(chat).archived === archived) ?? [];
-  const selected = explicit ?? (lotId ? result?.chat : !requested && !offerId ? defaultChat : undefined);
-  const saved = selected && chats?.some((chat) => chat.id === selected.id) ? selected : undefined;
+  const archived = params.get("folder") === "archive";
+  const { chats, failure, retry, hasMore, next, unread } = useChats(account, search, archived);
+  const { result, retry: retryLot } = useChatLot(account, lotId);
+  const offer = useChatOffer(account, offerId);
+  const directId = requested ?? offer.chatId ?? (result?.chat && /^[1-9]\d*$/.test(result.chat.id) ? result.chat.id : undefined);
+  const [direct, setDirect] = useState<{ id: string; chat: Awaited<ReturnType<typeof getServerChat>> }>();
+  const [directFailure, setDirectFailure] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!directId) return;
+
+    if (!/^[1-9]\d*$/.test(directId)) {
+      router.replace("/");
+
+      return;
+    }
+
+    let active = true;
+
+    function load() {
+      if (!directId) return;
+
+      void getServerChat(directId, account).then((chat) => {
+        if (active) {
+          setDirect({ id: directId, chat });
+          setDirectFailure("");
+        }
+      }).catch((failure: unknown) => {
+        if (!active) return;
+
+        if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) router.replace(failure.status === 401 ? "/login" : "/");
+        else setDirectFailure(failure instanceof Error ? failure.message : "Не удалось открыть переписку");
+      });
+    }
+
+    load();
+    const unsubscribe = subscribeAccountEvents(load);
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [account, directId, router, attempt]);
+  const selected = directId ? direct?.id === directId ? direct.chat : undefined : lotId ? result?.chat : offerId ? undefined : chats?.[0];
   const mobileOpen = Boolean(requested || lotId || offerId);
+  const folder = chats ?? [];
+  if (directFailure) return <Failure error={directFailure} retry={() => setAttempt((value) => value + 1)} />;
 
-  useChatLotUpdates(account, saved);
-  useChatAlerts(chats, selected?.id, mobileOpen);
-  useEffect(() => {
-    if (requested || lotId || offerId || !defaultId) return;
-
-    setDefaultChats((current) => current[folderKey] === defaultId ? current : { ...current, [folderKey]: defaultId });
-  }, [defaultId, folderKey, lotId, offerId, requested]);
-
-  useEffect(() => {
-    if (chats && requested && !explicit) router.replace("/");
-    else if (chats && lotId && user?.status === "FROZEN" && !byLot) router.replace("/chats");
-  }, [chats, requested, explicit, router, lotId, byLot, user?.status]);
+  if (lotId && user?.status === "FROZEN" && result?.chat && !directId) router.replace("/chats");
 
   if (failure && !chats) return <Failure error={failure} retry={retry} />;
 
@@ -97,17 +118,19 @@ function Workspace({ account }: { account: number }) {
         selected={selected?.id}
         archived={archived}
         search={search}
-        unread={chats.reduce((total, chat) => total + unreadCount(chat), 0)}
+        unread={unread}
+        hasMore={hasMore}
+        onNext={next}
         onSearch={setSearch}
       />
       {selected ? (
         <ChatThread
-          key={selected.id}
+          key={`${selected.id}:${params.get("message") ?? ""}`}
           account={account}
           chat={selected}
           messageId={params.get("message") ?? undefined}
           mobileOpen={mobileOpen}
-          backHref={archived ? "/chats?folder=archive" : "/chats"}
+          backHref={selected && describeChat(selected).archived ? "/chats?folder=archive" : "/chats"}
         />
       ) : (
         <div className={styles.noSelection}>

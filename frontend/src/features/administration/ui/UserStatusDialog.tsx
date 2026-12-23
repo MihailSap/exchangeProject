@@ -3,9 +3,8 @@
 import { useState } from "react";
 
 import styles from "./Administration.module.scss";
-import { setUserFrozen } from "../api/admin-api";
+import { setUserFrozen, warnUser } from "../api/admin-api";
 import { reasonError } from "../model/contracts";
-import { recordDecision } from "../model/decision-log";
 
 import type { AdminUser } from "../model/contracts";
 import type { FormEvent } from "react";
@@ -16,12 +15,13 @@ import { useToast } from "@/src/shared/ui/toast/ToastProvider";
 
 type Props = {
   user: AdminUser;
+  warning?: boolean;
   onClose: () => void;
   onSaved: () => void;
   onDenied: (error: unknown) => boolean;
 };
 
-export function UserStatusDialog({ user, onClose, onSaved, onDenied }: Props) {
+export function UserStatusDialog({ user, warning = false, onClose, onSaved, onDenied }: Props) {
   const frozen = user.status !== "FROZEN";
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
@@ -32,15 +32,16 @@ export function UserStatusDialog({ user, onClose, onSaved, onDenied }: Props) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTouched(true);
-    if (busy || (frozen && error)) return;
+    if (busy || ((warning || frozen) && error)) return;
 
     setBusy(true);
     try {
-      await setUserFrozen(user.id, frozen, reason);
-      recordDecision({ action: frozen ? "Заморозка аккаунта" : "Разморозка аккаунта", target: user.name, href: `/users/${user.id}`, reason: frozen ? reason.trim() : undefined });
+      if (warning) await warnUser(user.id, reason);
+      else await setUserFrozen(user.id, frozen, reason);
+
       notify({
         kind: "success",
-        title: frozen ? "Пользователь заморожен" : "Пользователь разморожен",
+        title: warning ? "Предупреждение отправлено" : frozen ? "Пользователь заморожен" : "Пользователь разморожен",
       });
       onSaved();
     } catch (error) {
@@ -56,20 +57,20 @@ export function UserStatusDialog({ user, onClose, onSaved, onDenied }: Props) {
 
   return (
     <Modal
-      title={frozen ? "Заморозить пользователя?" : "Разморозить пользователя?"}
+      title={warning ? "Предупредить пользователя?" : frozen ? "Заморозить пользователя?" : "Разморозить пользователя?"}
       onClose={onClose}
       busy={busy}
     >
       <form className={styles.dialogForm} onSubmit={submit}>
         <p>
-          {frozen ? "Ограничить доступ к обменам для" : "Восстановить доступ к обменам для"}
+          {warning ? "Отправить предупреждение для" : frozen ? "Ограничить доступ к обменам для" : "Восстановить доступ к обменам для"}
           {" "}
           <strong>{user.name}</strong>
           ?
         </p>
-        {frozen && (
+        {(warning || frozen) && (
           <FormField
-            label="Причина заморозки"
+            label={warning ? "Причина предупреждения" : "Причина заморозки"}
             name="freeze-reason"
             value={reason}
             onChange={setReason}
@@ -88,9 +89,9 @@ export function UserStatusDialog({ user, onClose, onSaved, onDenied }: Props) {
           <button
             className={frozen ? styles.danger : styles.primary}
             type="submit"
-            disabled={busy || (frozen && Boolean(error))}
+            disabled={busy || ((warning || frozen) && Boolean(error))}
           >
-            {busy ? "Сохраняем…" : frozen ? "Заморозить" : "Разморозить"}
+            {busy ? "Сохраняем…" : warning ? "Предупредить" : frozen ? "Заморозить" : "Разморозить"}
           </button>
         </div>
       </form>

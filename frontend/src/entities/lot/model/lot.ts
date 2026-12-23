@@ -2,7 +2,7 @@ import type { ReviewStatistics } from "@/src/shared/api/review-statistics";
 
 export const LOT_STATUSES = [
   "DRAFT", "MODERATION", "REJECTED", "ACTIVE",
-  "ARCHIVED", "IN_EXCHANGE", "COMPLETED", "DELETED",
+  "ARCHIVED", "IN_EXCHANGE", "COMPLETED", "DELETED", "HIDDEN",
 ] as const;
 
 export type LotStatus = (typeof LOT_STATUSES)[number];
@@ -13,14 +13,14 @@ export function canDeleteLot(status: LotStatus): boolean {
 }
 
 export type Lot = {
-  source?: "server" | "fixture";
   id: number;
   title: string;
   description: string;
   type: "PRODUCT" | "SERVICE";
   delivery_method: "DELIVERY" | "PICKUP" | "BOTH";
-  estimated_cost: number;
-  category: { id: number; name: string };
+  estimated_cost: number | null;
+  category: { id: number; name: string } | null;
+  revision?: number;
   region: string;
   photos: { id: number; name: string }[];
   owner: { id: number; name: string; review_statistics: ReviewStatistics };
@@ -36,3 +36,7 @@ export type Lot = {
   published_at: string | null;
   expires_at: string | null;
 };
+
+export function getLotPath(lot: Lot): string {
+  return `/lots/${lot.id}`;
+}

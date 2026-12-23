@@ -24,6 +24,8 @@ public record UserProfileResponse(
         ReviewStatistics reviewStatistics,
         @JsonProperty("created_at")
         Instant createdAt,
-        Role role
+        Role role,
+        @JsonProperty("frozen_reason") String frozenReason,
+        @JsonProperty("frozen_at") Instant frozenAt
 ) {
 }

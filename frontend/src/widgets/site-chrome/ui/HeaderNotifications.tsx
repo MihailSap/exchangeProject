@@ -31,7 +31,7 @@ export function HeaderNotifications({
 }) {
   const {
     items, settings, settingsError, savingSettings, retrySettings, setCategory,
-    unread, serverFeed, loading, error, hasMore, refresh, next, markRead, remove, clear,
+    unread, loading, error, hasMore, refresh, next, markRead, remove, clear,
   } = useNotifications();
 
   const [preferences, setPreferences] = useState(false);
@@ -192,7 +192,7 @@ export function HeaderNotifications({
                 {loading && <Loading compact label="Загружаем уведомления…" />}
                 {error && <p role="status">{error}</p>}
               </div>
-              {serverFeed && (hasMore || error) && (
+              {(hasMore || error) && (
                 <div className={styles.tools}>
                   <button type="button" disabled={loading} onClick={error ? refresh : next}>
                     {error ? "Повторить" : "Загрузить ещё"}

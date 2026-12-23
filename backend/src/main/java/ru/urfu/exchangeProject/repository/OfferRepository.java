@@ -15,6 +15,30 @@ public interface OfferRepository extends
         JpaRepository<Offer, Long>,
         JpaSpecificationExecutor<Offer> {
 
+    @Query("select count(distinct o.id) from Offer o left join o.items i where o.targetSnapshot like concat('%', :name, '%') or i.lotSnapshot like concat('%', :name, '%')")
+    long countSnapshotPhoto(@Param("name") String name);
+    @Query("select count(distinct o.id) from Offer o left join o.items i where (o.initiator.id = :viewer or o.recipient.id = :viewer) and (o.targetSnapshot like concat('%', :name, '%') or i.lotSnapshot like concat('%', :name, '%'))")
+    long countSnapshotPhotoForViewer(@Param("name") String name, @Param("viewer") Long viewer);
+
+    @Query("select distinct o.targetLot.id from Offer o where o.initiator.id = :userId")
+    List<Long> findTargetIdsByInitiator(@Param("userId") Long userId);
+
+    @Query("select o.id from Offer o where o.chat.id = :id order by o.createdAt desc, o.id desc")
+    List<Long> findIdsByChatId(@Param("id") Long id);
+
+    @Query("select o.status as status, o.recipient.id as recipientId, count(o.id) as count from Offer o where o.recipient.id = :userId or o.initiator.id = :userId group by o.status, o.recipient.id")
+    List<OfferCount> countByDirectionAndStatus(@Param("userId") long userId);
+
+    interface OfferCount {
+        OfferStatus getStatus();
+        Long getRecipientId();
+        long getCount();
+    }
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Offer o where o.id = :id")
+    java.util.Optional<Offer> findForUpdate(@Param("id") long id);
+
     @Query("""
         SELECT DISTINCT o
         FROM Offer o

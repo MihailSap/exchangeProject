@@ -10,6 +10,9 @@ public record MessageResponse(
     long senderId,
     String text,
     @JsonProperty("created_at")
-    Instant createdAt
+    Instant createdAt,
+    @JsonProperty("read_at") Instant readAt,
+    @JsonProperty("changed_lot_id") Long changedLotId,
+    java.util.List<String> photos
 ) {
 }

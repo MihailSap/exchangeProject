@@ -463,6 +463,18 @@
   justify-self: start;
 }
 
+.publishedReview {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.publishedReview > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .published {
   display: flex;
   align-items: center;

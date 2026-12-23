@@ -37,11 +37,11 @@ export function initialValues(lot: Lot | null, region: string): LotFormValues {
   return {
     title: lot?.title ?? "",
     description: lot?.description ?? "",
-    categoryId: lot ? String(lot.category.id) : "",
+    categoryId: lot?.category ? String(lot.category.id) : "",
     region: lot?.region ?? region,
     type: lot?.type ?? "PRODUCT",
     delivery: lot?.delivery_method ?? "BOTH",
-    cost: lot ? String(lot.estimated_cost) : "",
+    cost: lot?.estimated_cost !== null && lot?.estimated_cost !== undefined ? String(lot.estimated_cost) : "",
     wantTypes: wants.length
       ? WANT_TYPES.filter((type) => wants.some((want) => want.want_type === type))
       : ["ANY"],

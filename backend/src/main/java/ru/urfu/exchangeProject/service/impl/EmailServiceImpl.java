@@ -2,7 +2,8 @@ package ru.urfu.exchangeProject.service.impl;
 
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
+import org.springframework.mail.MailSendException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -56,29 +57,29 @@ public class EmailServiceImpl implements EmailService {
 
     @Override
     public void sendEmail(String to, String subject, String text) {
-        CompletableFuture<Void> sendTask = CompletableFuture.runAsync(() -> mailSender.send(mimeMessage -> {
+        Future<?> sendTask = mailExecutor.submit(() -> mailSender.send(mimeMessage -> {
             MimeMessageHelper message = new MimeMessageHelper(mimeMessage, false, StandardCharsets.UTF_8.name());
             message.setFrom(fromAddress, fromName);
             message.setTo(to);
             message.setSubject(subject);
             message.setText(text, false);
-        }), mailExecutor);
+        }));
 
         try {
             sendTask.get(mailSendTimeoutMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException ex) {
             sendTask.cancel(true);
-            throw new RuntimeException(
-                    "Не удалось отправить письмо за " + mailSendTimeoutMs + " мс");
+            throw new MailSendException("Превышено время отправки письма", ex);
         } catch (InterruptedException ex) {
+            sendTask.cancel(true);
             Thread.currentThread().interrupt();
-            throw new RuntimeException("Отправка письма была прервана");
+            throw new MailSendException("Отправка письма была прервана", ex);
         } catch (ExecutionException ex) {
             Throwable cause = ex.getCause();
-            if (cause instanceof RuntimeException runtimeException) {
-                throw runtimeException;
+            if (cause instanceof org.springframework.mail.MailException mailException) {
+                throw mailException;
             }
-            throw new RuntimeException("Не удалось отправить письмо", cause);
+            throw new MailSendException("Не удалось отправить письмо", ex);
         }
     }
 

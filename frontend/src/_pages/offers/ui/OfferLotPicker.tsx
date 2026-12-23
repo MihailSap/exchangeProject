@@ -8,7 +8,6 @@ import { offerLotFromEntity } from "../model/offer-lot";
 import type { Lot } from "@/src/entities/lot";
 
 import { getLotList } from "@/src/entities/lot";
-import { previewLot, serverOffers } from "@/src/entities/offer";
 import { useOfferFeedback } from "@/src/features/offer-flow";
 import { AssetImage } from "@/src/shared/ui/asset-image";
 import { Icon } from "@/src/shared/ui/icon";
@@ -58,7 +57,7 @@ export function OfferLotPicker({ viewerId, chosen, onSelect, onClose }: {
       {available.length > 0 && (
         <ul className={styles.picker}>
           {available.map((item) => {
-            const lot = serverOffers ? offerLotFromEntity(item) : previewLot(item.id);
+            const lot = offerLotFromEntity(item);
 
             return (
               <li key={item.id}>

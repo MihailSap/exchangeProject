@@ -4,7 +4,8 @@ import type { CategoryInput } from "../model/contracts";
 
 import { clearCategoryCache } from "@/src/entities/category";
 import { invalidateLotCategories, invalidateLots } from "@/src/entities/lot";
-import { apiRequest } from "@/src/shared/api/client";
+import { ApiError, apiRequest } from "@/src/shared/api/client";
+import { isRecord } from "@/src/shared/lib/validation";
 
 export async function getAdminUsers(page: number, filter: string, status = "") {
   const query = new URLSearchParams({ page: String(page + 1), per_page: "20" });
@@ -28,11 +29,11 @@ export async function getModerationLots(page: number) {
   }));
 }
 
-export async function moderateLot(id: number, action: "approve" | "reject", reason?: string) {
+export async function moderateLot(id: number, action: "approve" | "reject", reason?: string, revision?: number) {
   await apiRequest(`/moderation/lots/${id}/${action}`, {
     method: "POST",
     authenticated: true,
-    body: action === "reject" ? { reason: reason?.trim() } : undefined,
+    body: action === "reject" ? { reason: reason?.trim(), revision } : { revision },
     fallbackMessage: "Не удалось изменить статус лота",
   });
   invalidateLots();
@@ -84,4 +85,27 @@ export async function deleteAdminCategory(id: number) {
   });
   invalidateLotCategories();
   clearCategoryCache();
+}
+
+export async function warnUser(id: number, reason: string) {
+  await apiRequest(`/admin/users/${id}/warn`, { method: "POST", authenticated: true, body: { reason: reason.trim() }, fallbackMessage: "Не удалось отправить предупреждение" });
+}
+
+export async function getDecisionPage(page: number, q: string, action: string, from: string, to: string) {
+  const params = new URLSearchParams({ page: String(page + 1), per_page: "10", q, action });
+  if (from) params.set("from", new Date(`${from}T00:00:00`).toISOString());
+
+  if (to) params.set("to", new Date(`${to}T23:59:59`).toISOString());
+
+  const payload = await apiRequest(`/moderation/decisions?${params}`, { authenticated: true, cache: "no-store", fallbackMessage: "Не удалось загрузить журнал решений" });
+  const data = isRecord(payload) ? payload.data : null;
+  if (!isRecord(data) || !Array.isArray(data.content) || typeof data.totalElements !== "number" || !Number.isSafeInteger(data.totalElements)) throw new ApiError("Некорректный ответ журнала решений", 502);
+
+  const entries = data.content.map((item) => {
+    if (!isRecord(item) || typeof item.id !== "number" || typeof item.action !== "string" || typeof item.target !== "string" || typeof item.moderator !== "string" || typeof item.createdAt !== "string" || !Number.isFinite(Date.parse(item.createdAt))) throw new ApiError("Некорректная запись журнала решений", 502);
+
+    return { id: String(item.id), action: item.action, target: item.target, moderator: item.moderator, at: Date.parse(item.createdAt), href: typeof item.href === "string" ? item.href : undefined, reason: typeof item.reason === "string" ? item.reason : undefined };
+  });
+
+  return { entries, total: data.totalElements };
 }

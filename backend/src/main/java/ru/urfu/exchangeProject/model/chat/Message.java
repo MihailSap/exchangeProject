@@ -21,6 +21,15 @@ public class Message extends BaseEntity {
     private Instant editedAt;
     private Instant deletedAt;
     private Instant readAt;
+    private Long changedLotId;
+    @ElementCollection
+    @CollectionTable(name = "message_photos", joinColumns = @JoinColumn(name = "message_id"))
+    @Column(name = "file_name")
+    @OrderColumn(name = "position")
+    private java.util.List<String> photos = new java.util.ArrayList<>();
+    public java.util.List<String> getPhotos() { return photos; }
+    public Long getChangedLotId() { return changedLotId; }
+    public void setChangedLotId(Long changedLotId) { this.changedLotId = changedLotId; }
 
     public Chat getChat() {
         return chat;

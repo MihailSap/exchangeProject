@@ -14,7 +14,7 @@ import { useLot } from "../model/use-lot";
 import type { Lot } from "@/src/entities/lot";
 import type { ReactNode } from "react";
 
-import { getLotPath, republishLot } from "@/src/entities/lot";
+import { canDeleteLot, getLotPath, republishLot } from "@/src/entities/lot";
 import { DeleteLotDialog } from "@/src/features/lot-management";
 import { useNotifications } from "@/src/features/notifications";
 import { ReportButton } from "@/src/features/report";
@@ -127,7 +127,7 @@ export function LotPage({ id, localLot, fixture = false, notFoundContent, ownerP
                 </time>
               )}
             </div>
-            {own && lot.status === "REJECTED" && lot.reject_reason && (
+            {(own || user?.role === "ADMIN") && lot.status === "REJECTED" && lot.reject_reason && (
               <div className={styles.rejection} role="status">
                 <strong>Причина отклонения</strong>
                 <p>{lot.reject_reason}</p>
@@ -212,7 +212,7 @@ export function LotPage({ id, localLot, fixture = false, notFoundContent, ownerP
                         type="button"
                         className={styles.danger}
                         disabled={
-                          busy || !canManage || lot.status === "IN_EXCHANGE" || lot.status === "COMPLETED"
+                          busy || !canManage || !canDeleteLot(lot.status)
                         }
                         onClick={() => setDeleting(true)}
                       >

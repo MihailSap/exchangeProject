@@ -1,19 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import complaintStyles from "./AdminComplaints.module.scss";
 import styles from "./Administration.module.scss";
 import { recordDecision } from "../model/decision-log";
 
-import type { Complaint, ComplaintAction, ComplaintDecision } from "@/src/entities/complaint";
+import type { Complaint, ComplaintAction, ComplaintDecision, ComplaintPhoto } from "@/src/entities/complaint";
 import type { FormEvent } from "react";
 
 import {
   COMPLAINT_COMMENT_LIMIT, COMPLAINT_REVIEW_TIME, ComplaintImage, availableComplaintActions, complaintActions, complaintReasonLabel,
   complaintStatuses, resolveComplaint,
 } from "@/src/entities/complaint";
+import { getLot } from "@/src/entities/lot";
 import { readSession } from "@/src/entities/session";
 import { dataSources } from "@/src/shared/config/data-sources";
 import { FormField } from "@/src/shared/ui/form-field";
@@ -30,8 +31,24 @@ export function ComplaintReviewDialog({ complaint, userId, onClose, onSaved, onD
   const [note, setNote] = useState("");
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [objectPhotos, setObjectPhotos] = useState<ComplaintPhoto[] | undefined>(complaint.target.photos);
   const accepted = status === "ACCEPTED";
   const valid = status === "REJECTED" || (accepted && actions.length > 0 && Boolean(note.trim()));
+
+  useEffect(() => {
+    if (dataSources.complaints !== "api" || complaint.target.type !== "LOT") return;
+
+    let active = true;
+    void getLot(Number(complaint.target.id)).then((lot) => {
+      if (active) setObjectPhotos(lot.photos.map((photo) => ({ id: String(photo.id), name: lot.title, source: photo.name })));
+    }).catch((failure: unknown) => {
+      if (active) notify({ kind: "error", title: failure instanceof Error ? failure.message : "Не удалось загрузить фотографии лота" });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [complaint.target.type, complaint.target.id, notify]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -79,6 +96,12 @@ export function ComplaintReviewDialog({ complaint, userId, onClose, onSaved, onD
             <>
               <dt>Лот</dt>
               <dd>{complaint.target.detail}</dd>
+              {complaint.target.messageAt !== undefined && (
+                <>
+                  <dt>Дата сообщения</dt>
+                  <dd>{dateFormat.format(complaint.target.messageAt)}</dd>
+                </>
+              )}
             </>
           )}
           <dt>{complaint.target.type === "LOT" ? "Владелец" : "Пользователь"}</dt>
@@ -98,7 +121,7 @@ export function ComplaintReviewDialog({ complaint, userId, onClose, onSaved, onD
             <span className={`${complaintStyles.status} ${complaintStyles[complaint.status]}`}>{complaintStatuses[complaint.status]}</span>
           </dd>
         </dl>
-        {[{ label: "Фотографии объекта", photos: complaint.target.photos }, { label: "Приложенные фотографии", photos: complaint.photos }].map(({ label, photos }) => (
+        {[{ label: "Фотографии объекта", photos: objectPhotos }, { label: "Приложенные фотографии", photos: complaint.photos }].map(({ label, photos }) => (
           photos?.length ? (
             <section key={label} className={complaintStyles.evidence}>
               <h3>{label}</h3>

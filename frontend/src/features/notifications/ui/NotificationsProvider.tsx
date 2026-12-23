@@ -18,6 +18,7 @@ import {
   isImportant,
   isNotificationEvent,
   isNotificationItem,
+  isServerNotificationImportant,
   mergeNotification,
   notificationText,
   retainNotifications,
@@ -85,7 +86,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const settings = useNotificationSettings(ready ? userId : undefined);
   const remote = useServerNotifications(serverFeed && ready ? userId : undefined);
   const remoteState = useServerNotificationState(serverFeed && ready ? userId : undefined);
-  const seenRemote = useRef<{ userId: number; ids: Set<string>; newest: number } | undefined>(undefined);
+  const seenRemote = useRef<{ userId: number; newest: number; latestId: number } | undefined>(undefined);
   const complaintWarnings = useComplaintWarnings(ready && dataSources.complaints === "mock" ? userId : undefined);
   const { notify } = useToast();
   const [state, setState] = useState<State | null>(null);
@@ -152,21 +153,43 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, [ready, userId]);
 
   useEffect(() => {
-    if (!serverFeed || !userId || remote.feed.loading || remote.feed.error || remote.feed.page !== 1) return;
+    if (!serverFeed || !userId) {
+      seenRemote.current = undefined;
+
+      return;
+    }
+
+    if (remote.feed.loading || remote.feed.error || !remote.feed.page || document.visibilityState !== "visible") return;
 
     const items = remote.feed.items;
     const previous = seenRemote.current;
-    const newest = Math.max(0, ...items.map((item) => Date.parse(item.createdAt)));
-    seenRemote.current = { userId, ids: new Set(items.map((item) => item.id)), newest };
-    if (!previous || previous.userId !== userId || document.visibilityState !== "visible") return;
+    const newest = Math.max(previous?.userId === userId ? previous.newest : 0, ...items.map((item) => Date.parse(item.createdAt)));
+    const latestId = Math.max(
+      previous?.userId === userId && previous.newest === newest ? previous.latestId : 0,
+      ...items.filter((item) => Date.parse(item.createdAt) === newest).map((item) => item.serverId),
+    );
 
-    const important = ["NEW_OFFER", "OFFER_ACCEPTED", "OFFER_DECLINED", "CHAT_MESSAGE", "NEW_REVIEW", "LOT_REJECTED", "EXCHANGE_COMPLETED", "EXCHANGE_CANCELLED"];
-    items.filter((item) => item.unread && !previous.ids.has(item.id) && Date.parse(item.createdAt) >= previous.newest &&
-      (item.priority === "IMPORTANT" || important.includes(item.type ?? "")) && !["ACCOUNT_FROZEN", "MODERATOR_WARNING"].includes(item.type ?? "")
-    ).slice(0, 3).reverse().forEach((item) => notify({
-      kind: item.type === "LOT_REJECTED" ? "error" : "info", title: item.type === "LOT_REJECTED" ? `! ${item.title}` : item.title,
-      description: item.text, duration: 10_000,
-    }));
+    seenRemote.current = { userId, newest, latestId };
+    if (!previous || previous.userId !== userId) return;
+
+    const fresh = items.filter((item) => {
+      const time = Date.parse(item.createdAt);
+
+      return time > previous.newest || (time === previous.newest && item.serverId > previous.latestId);
+    });
+
+    if (fresh.some((item) => item.type === "ACCOUNT_FROZEN" || item.type === "ACCOUNT_UNFROZEN"))
+      void updateSessionProfile().catch(() => undefined);
+
+    fresh.filter((item) => item.unread && isServerNotificationImportant(item)).slice(0, 3).reverse().forEach((item) => {
+      const text = notificationText(item);
+      notify({
+        kind: item.type === "LOT_REJECTED" ? "error" : item.type === "ACCOUNT_UNFROZEN" ? "success" : "info",
+        title: item.type === "LOT_REJECTED" ? `! ${text.title}` : text.title,
+        description: text.text,
+        duration: 10_000,
+      });
+    });
   }, [remote.feed, userId, notify]);
 
   const receive = useCallback(
@@ -229,8 +252,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       )
     ) {
       if (serverFeed) {
-        notify({ kind: "success", title: "Аккаунт разморожен", description: "Все функции сайта снова доступны вам." });
-        void remote.load("refresh");
+        void remote.load("poll");
       } else {
         receive({
           id: `unfrozen:${Date.now()}`,
@@ -241,7 +263,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     }
 
     lastStatus.current = { id: userId, status };
-  }, [userId, status, receive, notify, remote.load]);
+  }, [userId, status, receive, remote.load]);
   useEffect(() => {
     if (serverFeed) return;
 
@@ -346,7 +368,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     (item) => item.type === "MODERATOR_WARNING" && !item.acknowledged,
   );
 
-  const frozen = remote.feed.items.find((item) => item.type === "ACCOUNT_FROZEN") ?? localItems?.find((item) => item.type === "ACCOUNT_FROZEN");
+  const latestAccountEvent = (serverFeed ? remote.feed.items : localItems)?.find(
+    (item) => item.type === "ACCOUNT_FROZEN" || item.type === "ACCOUNT_UNFROZEN",
+  );
+
+  const frozen = latestAccountEvent?.type === "ACCOUNT_FROZEN" ? latestAccountEvent : undefined;
   const frozenText = frozen
     ? notificationText(frozen).text
     : user?.frozenReason

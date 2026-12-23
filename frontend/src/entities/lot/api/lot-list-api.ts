@@ -1,6 +1,7 @@
+import { LOT_STATUSES } from "../model/lot";
 import { isLot } from "../model/validation";
 
-import type { Lot, LotStatus } from "../model/lot";
+import type { Lot, LotStatus, LotStatusCounts } from "../model/lot";
 
 import { ApiError, apiRequest } from "@/src/shared/api/client";
 import { isRecord } from "@/src/shared/lib/validation";
@@ -22,7 +23,13 @@ export type LotListRequest = {
   per_page: number;
 };
 
-type LotListPage = { lots: Lot[]; total: number };
+type LotListPage = { lots: Lot[]; total: number; statusCounts?: LotStatusCounts };
+
+function isStatusCounts(value: unknown): value is LotStatusCounts {
+  return isRecord(value) && LOT_STATUSES.every((status) =>
+    Number.isSafeInteger(value[status]) && Number(value[status]) >= 0,
+  );
+}
 
 const cache = new Map<string, { expires: number; promise: Promise<LotListPage> }>();
 
@@ -64,6 +71,10 @@ export function getLotList(
         (request.is_mine === false && lot.owner.id === viewerId))
     ) throw new ApiError("Сервер вернул некорректный список лотов", 502);
 
+    const statusCounts = payload.meta.status_counts;
+    if (request.is_mine === true && statusCounts !== undefined && !isStatusCounts(statusCounts))
+      throw new ApiError("Сервер вернул некорректные счётчики лотов", 502);
+
     return {
       lots: payload.data.map((lot): Lot => ({
         ...lot,
@@ -71,6 +82,7 @@ export function getLotList(
         photos: [...lot.photos].sort((a, b) => a.id - b.id),
       })),
       total: Number(payload.meta.total),
+      ...(request.is_mine === true && isStatusCounts(statusCounts) ? { statusCounts } : {}),
     };
   }).catch((error: unknown) => {
     if (cache.get(key)?.promise === promise) cache.delete(key);

@@ -1,14 +1,17 @@
 import type { ReviewStatistics } from "@/src/shared/api/review-statistics";
 
-export type LotStatus =
-  | "DRAFT"
-  | "MODERATION"
-  | "REJECTED"
-  | "ACTIVE"
-  | "ARCHIVED"
-  | "IN_EXCHANGE"
-  | "COMPLETED"
-  | "DELETED";
+export const LOT_STATUSES = [
+  "DRAFT", "MODERATION", "REJECTED", "ACTIVE",
+  "ARCHIVED", "IN_EXCHANGE", "COMPLETED", "DELETED",
+] as const;
+
+export type LotStatus = (typeof LOT_STATUSES)[number];
+export type LotStatusCounts = Record<LotStatus, number>;
+
+export function canDeleteLot(status: LotStatus): boolean {
+  return status === "ACTIVE" || status === "MODERATION" || status === "DRAFT" || status === "ARCHIVED";
+}
+
 export type Lot = {
   source?: "server" | "fixture";
   id: number;

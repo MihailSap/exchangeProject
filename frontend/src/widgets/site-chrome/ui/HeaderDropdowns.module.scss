@@ -220,6 +220,19 @@
   background: var(--color-brand);
 }
 
+.indicator.criticalIndicator {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex-basis: 16px;
+  margin-top: 0;
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 @media (max-width: 600px) {
   .dropdown {
     position: fixed;
@@ -246,11 +259,19 @@
   display: flex;
   gap: 10px;
   flex: 1;
-  padding: 15px 44px 15px 18px;
+  padding: 15px 8px 15px 18px;
   color: inherit;
   text-decoration: none;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.notificationActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 10px 0 0;
 }
 
 .tools {
@@ -298,15 +319,15 @@
 }
 
 .readButton {
-  position: absolute;
-  right: 10px;
-  top: 14px;
+  display: grid;
+  place-items: center;
   padding: 5px;
   border: 0;
   border-radius: 7px;
   background: transparent;
   color: var(--color-brand);
   cursor: pointer;
+  transition: background-color 180ms ease;
 }
 
 .readButton:hover {
@@ -315,6 +336,11 @@
 
 .readButton:active {
   background: var(--color-border);
+}
+
+.readButton:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .emptyNotifications {

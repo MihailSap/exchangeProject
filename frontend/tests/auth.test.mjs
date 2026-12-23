@@ -143,6 +143,20 @@ test("duplicate category slug explains the conflict and preserves server message
   }
 });
 
+test("category deletion explains linked lots and wants and preserves server messages", async () => {
+  for (const message of [null, "Категория используется"]) {
+    const api = environment(async () => Response.json({
+      error: { code: "CATEGORY_HAS_DEPENDENCIES", message },
+    }, { status: 409 })).load("@/src/features/administration/api/admin-api");
+
+    await assert.rejects(api.deleteAdminCategory(3), (error) =>
+      error.status === 409 &&
+      error.code === "CATEGORY_HAS_DEPENDENCIES" &&
+      error.message === (message ?? "Нельзя удалить категорию, с которой связаны лоты или пожелания к обмену. Вы можете скрыть её."),
+    );
+  }
+});
+
 test("category fields respect the database limit of 100 characters", () => {
   const { categoryErrors } = environment().load("@/src/features/administration/model/contracts");
   assert.equal(categoryErrors("а".repeat(100), "a".repeat(100), "true").name, undefined);
@@ -599,6 +613,8 @@ test("numeric lot reads and mutations never use old local fixtures instead of th
   const serverLot = await api.getLot(lot.id);
   assert.equal(serverLot.title, "Серверный лот");
   assert.equal(serverLot.source, "server");
+  await assert.rejects(api.deleteLot({ ...serverLot, status: "REJECTED" }), { status: 409 });
+  await assert.rejects(api.deleteLot({ ...serverLot, status: "IN_EXCHANGE" }), { status: 409 });
   await api.deleteLot(serverLot);
   assert.deepEqual(calls, ["GET", "DELETE"]);
   assert.equal(fixtures.getFixtureLot(lot.id).status, "ACTIVE");
@@ -908,6 +924,8 @@ test("admin freeze and category mutations use real protected API contracts", asy
     parentId: null,
     isActive: false,
   });
+  await api.hideAdminCategory(3);
+  await api.deleteAdminCategory(3);
   assert.ok(requests[0].url.endsWith("/admin/users/2/freeze"));
   assert.equal(requests[0].method, "PATCH");
   assert.equal(requests[0].headers.get("Authorization"), "Bearer access");
@@ -916,6 +934,13 @@ test("admin freeze and category mutations use real protected API contracts", asy
   assert.equal(requests[1].body, undefined);
   assert.equal(requests[2].method, "PUT");
   assert.equal(JSON.parse(requests[2].body).isActive, false);
+  assert.ok(requests[3].url.endsWith("/categories/3/soft"));
+  assert.ok(requests[4].url.endsWith("/categories/3"));
+  for (const request of requests.slice(3)) {
+    assert.equal(request.method, "DELETE");
+    assert.equal(request.headers.get("Authorization"), "Bearer access");
+    assert.equal(request.body, undefined);
+  }
 });
 
 test("public avatar URLs support guests and keep cache namespaces isolated", async () => {
@@ -1599,6 +1624,30 @@ test("own lot lists use is_mine and accept only the authenticated owner's lots",
   assert.equal(calls, 2);
 });
 
+test("own lot pages expose all status counters independently of the selected filter", async () => {
+  const counts = { DRAFT: 0, MODERATION: 2, REJECTED: 1, ACTIVE: 3, ARCHIVED: 0, IN_EXCHANGE: 1, COMPLETED: 5, DELETED: 4 };
+  let calls = 0;
+  const env = environment(async (url) => {
+    calls++;
+    const params = new URL(url).searchParams;
+    assert.equal(params.get("status"), "ARCHIVED");
+    const status_counts = calls === 1 ? { ...counts, ACTIVE: -1 } : counts;
+
+    return Response.json({ data: [], meta: { page: 1, per_page: 12, total: 0, status_counts } });
+  });
+
+  env.load("@/src/entities/session/model/session").writeSession(session);
+  const { getLotList } = env.load("@/src/entities/lot/api/lot-list-api");
+  const query = { is_mine: true, statuses: ["ARCHIVED"], page: 1, per_page: 12 };
+
+  await assert.rejects(getLotList(query, 1), { status: 502 });
+  const result = await getLotList(query, 1);
+  assert.equal(result.total, 0);
+  assert.deepEqual({ ...result.statusCounts }, counts);
+  assert.equal(await getLotList(query, 1), result);
+  assert.equal(calls, 2);
+});
+
 test("server profile role overrides a stale administrative token and rejects unknown roles", async () => {
   let role = "USER";
   const env = environment(async () => Response.json({ data: { ...session.user, email_confirmed: true, role, review_statistics: { rating: null, reviews_count: 0 } } }));
@@ -2166,6 +2215,35 @@ test("notification feed preserves server text, guards links and marks only serve
   assert.deepEqual(requests.map(({ data }) => data), [undefined, { notification_ids: [8] }, { all: true }]);
 });
 
+test("server notification types match the interface and distinguish important from informational events", async () => {
+  const types = ["account_freeze", "moderator_alarm", "reject_lot_moderator", "new_offer", "offer_accepted", "offer_rejected", "new_message", "new_review", "account_unfreeze", "lot_archived", "approve_lot_moderator", "lot_republicated", "offer_completed", "offer_cancelled", "lot_updated"];
+  const env = environment(async () => Response.json({
+    data: types.map((type, index) => ({
+      id: index + 1, type, priority: "info", title: "Событие",
+      text: index === 0 ? "Ваш аккаунт заморожен. Причина: Проверка. Для разморозки обратитесь в поддержку." : "Текст уведомления",
+      link: null, is_read: false, created_at: "2026-12-22T10:00:00Z",
+    })),
+    meta: { unread_count: types.length },
+  }));
+
+  env.load("@/src/entities/session/model/session").writeSession(session);
+  const { getNotificationPage } = env.load("@/src/features/notifications/api/notifications-api");
+  const { isServerNotificationImportant, notificationText, notificationHref } = env.load("@/src/features/notifications/model/notifications");
+  const { items } = await getNotificationPage(1);
+  assert.deepEqual(Array.from(items, ({ type }) => type), ["ACCOUNT_FROZEN", "MODERATOR_WARNING", "LOT_REJECTED", "NEW_OFFER", "OFFER_ACCEPTED", "OFFER_DECLINED", "CHAT_MESSAGE", "NEW_REVIEW", "ACCOUNT_UNFROZEN", "LOT_EXPIRING", "LOT_APPROVED", "LOT_REPUBLISHED", "EXCHANGE_COMPLETED", "EXCHANGE_CANCELLED", "LOT_UPDATED"]);
+  assert.equal(notificationText(items[0]).text, "Ваш аккаунт заморожен. Причина: Проверка.");
+  assert.equal(isServerNotificationImportant(items[0]), false);
+  assert.equal(isServerNotificationImportant(items[1]), false);
+  assert.equal(isServerNotificationImportant(items[2]), true);
+  assert.equal(isServerNotificationImportant(items[6]), true);
+  assert.equal(isServerNotificationImportant(items[8]), true);
+  assert.equal(isServerNotificationImportant(items[12]), false);
+  assert.equal(isServerNotificationImportant(items[13]), false);
+  assert.equal(notificationHref(items[5]), "/offers");
+  assert.equal(notificationHref(items[6]), "/chats");
+  assert.equal(notificationHref(items[7]), "/profile?section=reviews");
+});
+
 test("offer source keeps mock and numeric routes separate and selects the corresponding feed", async () => {
   const local = environment(() => assert.fail("Mock offer must not request API"));
   local.load("@/src/shared/config/data-sources").dataSources.offers = "mock";
@@ -2361,12 +2439,12 @@ test("complaint source switches API requests without forwarding local targets or
   assert.equal(calls.length, 1);
 });
 
-test("server complaint queue reads Spring pages and sends moderator decisions with actual target IDs", async () => {
+test("server complaint queue reads current pages for all target types and sends moderator decisions with actual target IDs", async () => {
   const calls = [];
   const author = { id: 1, name: "Заявитель" };
   const owner = { id: 2, name: "Владелец" };
   const row = {
-    id: 21, author, targetType: "LOT", targetLot: { id: 14, title: "Лот", user: owner, lotPhotoList: [] },
+    id: 21, author, targetType: "LOT", targetLot: { id: 14, title: "Лот", owner },
     reason: "SPAM", comment: "", status: "PENDING", createdAt: "2026-12-19T10:00:00Z", attachments: [],
   };
 
@@ -2378,8 +2456,14 @@ test("server complaint queue reads Spring pages and sends moderator decisions wi
     const page = Number(address.searchParams.get("page"));
 
     return Response.json({
-      number: page - 1, totalPages: 2,
-      content: page === 1 ? [row] : [{ ...row, id: 22, targetType: "USER", targetUser: owner }],
+      meta: { page, perPage: 100, total: 102 },
+      complaints: page === 1 ? Array.from({ length: 100 }, (_, index) => ({ ...row, id: row.id + index })) : [
+        { ...row, id: 121, targetType: "USER", targetUser: owner },
+        { ...row, id: 122, targetType: "MESSAGE", targetMessage: {
+          id: 77, author: owner, text: "Сообщение", createdAt: row.createdAt,
+          chat: { id: 10, lot: row.targetLot },
+        } },
+      ],
     });
   });
 
@@ -2387,9 +2471,15 @@ test("server complaint queue reads Spring pages and sends moderator decisions wi
   env.storage.set("exchange.auth.session", JSON.stringify(session));
   const api = env.load("@/src/entities/complaint/api/complaint-api");
   const complaints = await api.listComplaints();
-  assert.equal(complaints.length, 2);
+  assert.equal(complaints.length, 102);
   assert.equal(complaints[0].target.href, "/lots/14");
-  assert.equal(complaints[1].target.href, "/users/2");
+  assert.equal(complaints.find((complaint) => complaint.id === "121").target.href, "/users/2");
+  const message = complaints.find((complaint) => complaint.id === "122").target;
+  assert.equal(message.id, "77");
+  assert.equal(message.subject.id, "2");
+  assert.equal(message.label, "Сообщение");
+  assert.equal(message.detail, "Лот");
+  assert.equal(message.messageAt, Date.parse(row.createdAt));
   await api.resolveComplaint(complaints[0], {
     moderator: author, status: "ACCEPTED", at: Date.now(), note: "Причина",
     actions: ["HIDE_LOT", "WARN_USER"],

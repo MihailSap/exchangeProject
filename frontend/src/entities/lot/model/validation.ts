@@ -1,18 +1,9 @@
+import { LOT_STATUSES } from "./lot";
+
 import type { Lot } from "./lot";
 
 import { isReviewStatistics } from "@/src/shared/api/review-statistics";
 import { isRecord } from "@/src/shared/lib/validation";
-
-const statuses = [
-  "DRAFT",
-  "MODERATION",
-  "REJECTED",
-  "ACTIVE",
-  "ARCHIVED",
-  "IN_EXCHANGE",
-  "COMPLETED",
-  "DELETED",
-];
 
 const nullableString = (value: unknown) => value === null || typeof value === "string";
 const nullableDate = (value: unknown) =>
@@ -58,7 +49,7 @@ export function isLot(value: unknown): value is Lot {
         nullableString(want.target_lot) &&
         (want.target_category === null || category(want.target_category)),
     ) &&
-    statuses.includes(String(value.status)) &&
+    LOT_STATUSES.some((status) => status === value.status) &&
     nullableDate(value.published_at) &&
     nullableDate(value.expires_at)
   );

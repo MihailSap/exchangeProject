@@ -40,6 +40,9 @@ function getErrorMessage(payload: unknown, fallback: string): string {
   if (error.code === "SLUG_EXISTS_EXCEPTION")
     return "Категория с таким адресом (slug) уже существует. Укажите другой адрес.";
 
+  if (error.code === "CATEGORY_HAS_DEPENDENCIES")
+    return "Нельзя удалить категорию, с которой связаны лоты или пожелания к обмену. Вы можете скрыть её.";
+
   if (error.code === "LOT_CONFLICT") return "Текущее состояние лота не позволяет выполнить действие";
 
   if (error.code === "USER_CONFLICT") return "Статус пользователя уже изменился. Обновите список.";

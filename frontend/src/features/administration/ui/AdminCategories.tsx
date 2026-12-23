@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import styles from "./Administration.module.scss";
 import { CategoryDialog } from "./CategoryDialog";
-import { deleteAdminCategory, getAdminCategories } from "../api/admin-api";
+import { deleteAdminCategory, getAdminCategories, hideAdminCategory } from "../api/admin-api";
 import { categoryRows } from "../model/category-tree";
 
 import type { AdminCategory } from "../model/contracts";
@@ -23,7 +23,7 @@ export function AdminCategories({ initial, onDenied }: Props) {
   const [categories, setCategories] = useState(initial);
   const [query, setQuery] = useState("");
   const [editor, setEditor] = useState<{ category: AdminCategory | null } | null>(null);
-  const [deleting, setDeleting] = useState<AdminCategory | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ category: AdminCategory; action: "hide" | "delete" } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { notify } = useToast();
@@ -59,20 +59,23 @@ export function AdminCategories({ initial, onDenied }: Props) {
     }
   }
 
-  async function remove() {
-    if (!deleting || busy) return;
+  async function confirmAction() {
+    if (!pendingAction || busy) return;
 
+    const { category, action } = pendingAction;
     setBusy(true);
     try {
-      await deleteAdminCategory(deleting.id);
-      setDeleting(null);
-      notify({ kind: "success", title: "Категория скрыта" });
+      if (action === "hide") await hideAdminCategory(category.id);
+      else await deleteAdminCategory(category.id);
+
+      setPendingAction(null);
+      notify({ kind: "success", title: action === "hide" ? "Категория скрыта" : "Категория удалена" });
       await reload();
     } catch (error) {
       if (!onDenied(error))
         notify({
           kind: "error",
-          title: error instanceof Error ? error.message : "Не удалось скрыть категорию",
+          title: error instanceof Error ? error.message : action === "hide" ? "Не удалось скрыть категорию" : "Не удалось удалить категорию",
         });
     } finally {
       setBusy(false);
@@ -165,10 +168,21 @@ export function AdminCategories({ initial, onDenied }: Props) {
                 </button>
                 <button
                   type="button"
-                  className={styles.iconDanger}
+                  className={`${styles.secondary} ${styles.iconButton}`}
                   aria-label={`Скрыть категорию ${category.name}`}
+                  title="Скрыть категорию"
                   disabled={busy || !category.isActive}
-                  onClick={() => setDeleting(category)}
+                  onClick={() => setPendingAction({ category, action: "hide" })}
+                >
+                  <Icon name="eyeOff" />
+                </button>
+                <button
+                  type="button"
+                  className={styles.iconDanger}
+                  aria-label={`Удалить категорию ${category.name}`}
+                  title="Удалить категорию"
+                  disabled={busy}
+                  onClick={() => setPendingAction({ category, action: "delete" })}
                 >
                   <Icon name="trash" />
                 </button>
@@ -189,30 +203,36 @@ export function AdminCategories({ initial, onDenied }: Props) {
           }}
         />
       )}
-      {deleting && (
-        <Modal title="Скрыть категорию?" onClose={() => setDeleting(null)} busy={busy}>
+      {pendingAction && (
+        <Modal title={pendingAction.action === "hide" ? "Скрыть категорию?" : "Удалить категорию?"} onClose={() => setPendingAction(null)} busy={busy}>
           <div className={styles.dialogForm}>
-            <p>
-              Категория «{deleting.name}» будет скрыта. Включить её снова можно через
-              редактирование.
-            </p>
-            <p>Подкатегории станут недоступны, сохранив собственные настройки активности.</p>
+            {pendingAction.action === "hide" ? (
+              <>
+                <p>Категория «{pendingAction.category.name}» будет скрыта. Включить её снова можно через редактирование.</p>
+                <p>Подкатегории станут недоступны, сохранив собственные настройки активности.</p>
+              </>
+            ) : (
+              <>
+                <p>Категория «{pendingAction.category.name}» будет удалена без возможности восстановления.</p>
+                {categories.some((category) => category.parentId === pendingAction.category.id) && <p>Её дочерние категории станут основными категориями.</p>}
+              </>
+            )}
             <div className={styles.actions}>
               <button
                 type="button"
                 className={styles.secondary}
                 disabled={busy}
-                onClick={() => setDeleting(null)}
+                onClick={() => setPendingAction(null)}
               >
                 Отмена
               </button>
               <button
                 type="button"
-                className={styles.danger}
+                className={pendingAction.action === "hide" ? styles.primary : styles.danger}
                 disabled={busy}
-                onClick={() => void remove()}
+                onClick={() => void confirmAction()}
               >
-                {busy ? "Скрываем…" : "Скрыть"}
+                {pendingAction.action === "hide" ? busy ? "Скрываем…" : "Скрыть" : busy ? "Удаляем…" : "Удалить"}
               </button>
             </div>
           </div>

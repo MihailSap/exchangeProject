@@ -141,7 +141,7 @@ export function HeaderNotifications({
                           }}
                         >
                           <span
-                            className={styles.indicator}
+                            className={`${styles.indicator} ${item.type === "LOT_REJECTED" ? styles.criticalIndicator : ""}`}
                             aria-label={item.unread ? "Не прочитано" : "Прочитано"}
                           >
                             {item.type === "LOT_REJECTED" ? "!" : ""}
@@ -159,21 +159,25 @@ export function HeaderNotifications({
                             </time>
                           </div>
                         </Link>
-                        {item.unread && (
-                          <button
-                            type="button"
-                            className={styles.readButton}
-                            aria-label={`Отметить прочитанным: ${text.title}`}
-                            disabled={loading}
-                            onClick={() => markRead(item.id)}
-                          >
-                            <Icon name="check" />
-                          </button>
-                        )}
-                        {item.type !== "MODERATOR_WARNING" && (
-                          <button type="button" className={styles.readButton} aria-label={`Удалить уведомление: ${text.title}`} disabled={loading} onClick={() => remove(item.id)}>
-                            <Icon name="trash" />
-                          </button>
+                        {(item.unread || item.type !== "MODERATOR_WARNING") && (
+                          <div className={styles.notificationActions}>
+                            {item.unread && (
+                              <button
+                                type="button"
+                                className={styles.readButton}
+                                aria-label={`Отметить прочитанным: ${text.title}`}
+                                disabled={loading}
+                                onClick={() => markRead(item.id)}
+                              >
+                                <Icon name="check" />
+                              </button>
+                            )}
+                            {item.type !== "MODERATOR_WARNING" && (
+                              <button type="button" className={styles.readButton} aria-label={`Удалить уведомление: ${text.title}`} disabled={loading} onClick={() => remove(item.id)}>
+                                <Icon name="trash" />
+                              </button>
+                            )}
+                          </div>
                         )}
                       </article>
                     );

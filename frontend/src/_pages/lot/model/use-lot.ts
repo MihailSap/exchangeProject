@@ -73,10 +73,11 @@ export function useLot(id?: number, edit = false, localLot?: Lot, fixture = fals
         }
 
         if (
-          next?.status === "DELETED" ||
-          (next &&
-            ["DRAFT", "MODERATION", "REJECTED"].includes(next.status) &&
-            next.owner.id !== profile?.id)
+          profile?.role !== "ADMIN" &&
+          (next?.status === "DELETED" ||
+            (next &&
+              ["DRAFT", "MODERATION", "REJECTED"].includes(next.status) &&
+              next.owner.id !== profile?.id))
         ) {
           router.replace("/");
 

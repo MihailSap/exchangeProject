@@ -32,6 +32,7 @@ export type ComplaintTarget = {
   href?: string;
   subject: ComplaintPerson;
   detail?: string;
+  messageAt?: number;
   photos?: ComplaintPhoto[];
 };
 export type ComplaintInput = {

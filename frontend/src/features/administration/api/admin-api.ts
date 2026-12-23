@@ -66,11 +66,21 @@ export async function saveAdminCategory(id: number | undefined, body: CategoryIn
   invalidateLotCategories();
   clearCategoryCache();
 }
+export async function hideAdminCategory(id: number) {
+  await apiRequest(`/categories/${id}/soft`, {
+    method: "DELETE",
+    authenticated: true,
+    fallbackMessage: "Не удалось скрыть категорию",
+  });
+  invalidateLotCategories();
+  clearCategoryCache();
+}
+
 export async function deleteAdminCategory(id: number) {
   await apiRequest(`/categories/${id}`, {
     method: "DELETE",
     authenticated: true,
-    fallbackMessage: "Не удалось скрыть категорию",
+    fallbackMessage: "Не удалось удалить категорию",
   });
   invalidateLotCategories();
   clearCategoryCache();

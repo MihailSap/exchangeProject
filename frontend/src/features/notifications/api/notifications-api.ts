@@ -1,3 +1,5 @@
+import { normalizeServerNotificationType } from "../model/notifications";
+
 import type { NotificationCategory, NotificationSettings, ServerNotification } from "../model/notifications";
 
 import { ApiError, apiRequest } from "@/src/shared/api/client";
@@ -59,7 +61,7 @@ export async function getNotificationPage(page: number) {
     return {
       id: String(value.id),
       serverId: value.id,
-      type: typeof value.type === "string" ? value.type.toUpperCase() : null,
+      type: normalizeServerNotificationType(value.type),
       createdAt: value.created_at,
       unread: !value.is_read,
       title: isNonEmptyString(value.title) ? value.title : "Уведомление",

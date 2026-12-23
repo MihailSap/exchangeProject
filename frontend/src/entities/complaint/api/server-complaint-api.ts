@@ -36,13 +36,13 @@ function timestamp(value: unknown): number {
   return Date.parse(value);
 }
 
-function photos(value: unknown, key: "name" | "url"): ComplaintPhoto[] {
+function attachmentPhotos(value: unknown): ComplaintPhoto[] {
   if (!Array.isArray(value)) return invalid();
 
   return value.map((photo) => {
-    if (!isRecord(photo) || !isNonEmptyString(photo[key])) return invalid();
+    if (!isRecord(photo) || !isNonEmptyString(photo.url)) return invalid();
 
-    return { id: String(serverId(photo.id)), name: "Фотография", source: photo[key] };
+    return { id: String(serverId(photo.id)), name: "Фотография", source: photo.url };
   });
 }
 
@@ -60,8 +60,18 @@ function target(value: Record<string, unknown>): ComplaintTarget {
     const id = String(serverId(lot.id));
 
     return {
-      type: "LOT", id, label: lot.title, href: `/lots/${id}`, subject: person(lot.user),
-      photos: photos(lot.lotPhotoList ?? [], "name"),
+      type: "LOT", id, label: lot.title, href: `/lots/${id}`, subject: person(lot.owner),
+    };
+  }
+
+  if (value.targetType === "MESSAGE") {
+    const message = value.targetMessage;
+    if (!isRecord(message) || !isRecord(message.chat) || !isRecord(message.chat.lot) ||
+      !isNonEmptyString(message.chat.lot.title)) return invalid();
+
+    return {
+      type: "MESSAGE", id: String(serverId(message.id)), label: isNonEmptyString(message.text) ? message.text : "Сообщение",
+      subject: person(message.author), detail: message.chat.lot.title, messageAt: timestamp(message.createdAt),
     };
   }
 
@@ -85,7 +95,7 @@ function parseComplaint(value: unknown): Complaint {
   return {
     id: String(serverId(value.id)), reporter: person(value.author), target: target(value), status, decision,
     reason, comment: reason === "OTHER" ? [...new Set([customReason, comment].filter(Boolean))].join("\n") : comment,
-    photos: photos(value.attachments, "url"), createdAt: timestamp(value.createdAt),
+    photos: attachmentPhotos(value.attachments), createdAt: timestamp(value.createdAt),
   };
 }
 
@@ -98,12 +108,14 @@ export async function listServerComplaints(): Promise<Complaint[]> {
       authenticated: true, cache: "no-store", fallbackMessage: "Не удалось загрузить жалобы",
     });
 
-    if (!isRecord(payload) || !Array.isArray(payload.content) || payload.content.length > pageSize ||
-      payload.number !== page - 1 || typeof payload.totalPages !== "number" || !Number.isSafeInteger(payload.totalPages) || payload.totalPages < 0)
+    if (!isRecord(payload) || !Array.isArray(payload.complaints) || payload.complaints.length > pageSize ||
+      !isRecord(payload.meta) || payload.meta.page !== page || payload.meta.perPage !== pageSize ||
+      typeof payload.meta.total !== "number" || !Number.isSafeInteger(payload.meta.total) || payload.meta.total < payload.complaints.length)
       return invalid();
 
-    payload.content.map(parseComplaint).forEach((item) => complaints.set(item.id, item));
-    totalPages = page === 1 ? payload.totalPages : Math.min(totalPages, payload.totalPages);
+    payload.complaints.map(parseComplaint).forEach((item) => complaints.set(item.id, item));
+    const pages = Math.ceil(payload.meta.total / pageSize);
+    totalPages = page === 1 ? pages : Math.min(totalPages, pages);
   }
 
   return [...complaints.values()].sort((a, b) => b.createdAt - a.createdAt);

@@ -8,7 +8,7 @@ import { LOT_STATUS_LABELS } from "../model/demo-data";
 
 import type { Lot } from "@/src/entities/lot";
 
-import { getLotPath } from "@/src/entities/lot";
+import { canDeleteLot, getLotPath } from "@/src/entities/lot";
 import { useDismissable } from "@/src/shared/lib/use-dismissable";
 import { AssetImage } from "@/src/shared/ui/asset-image";
 import { Icon } from "@/src/shared/ui/icon";
@@ -129,7 +129,7 @@ export function LotCard({
                       Опубликовать заново
                     </button>
                   )}
-                  <button type="button" className={styles.danger} disabled={!canManage || ["IN_EXCHANGE", "COMPLETED"].includes(lot.status)} onClick={() => choose("delete")}>
+                  <button type="button" className={styles.danger} disabled={!canManage || !canDeleteLot(lot.status)} onClick={() => choose("delete")}>
                     Удалить
                   </button>
                 </div>

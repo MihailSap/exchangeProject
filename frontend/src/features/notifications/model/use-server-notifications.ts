@@ -19,11 +19,11 @@ const initial: Feed = { items: emptyItems, unreadCount: 0, page: 0, error: "", l
 
 export function useServerNotifications(userId?: number) {
   const { notify } = useToast();
-  const scope = useRef<{ userId: number; busy: boolean; feed: Feed } | null>(null);
+  const scope = useRef<{ userId: number; busy: boolean; polling: boolean; revision: number; feed: Feed } | null>(null);
   const [snapshot, setSnapshot] = useState<{ userId: number; feed: Feed }>();
   const feed = snapshot?.userId === userId ? snapshot?.feed ?? initial : initial;
 
-  const load = useCallback(async (mode: "refresh" | "next" | "mark", id?: string) => {
+  const load = useCallback(async (mode: "refresh" | "next" | "mark" | "poll", id?: string) => {
     const current = scope.current;
     if (!current || current.userId !== userId || readSession()?.user.id !== userId || current.busy) return false;
 
@@ -40,6 +40,35 @@ export function useServerNotifications(userId?: number) {
       setSnapshot({ userId: current.userId, feed: next });
     };
 
+    if (mode === "poll" && before.page > 0) {
+      if (current.polling) return false;
+
+      current.polling = true;
+      const revision = current.revision;
+      try {
+        const response = await getNotificationPage(1);
+        if (scope.current !== current || current.revision !== revision || readSession()?.user.id !== userId) return false;
+
+        const received = new Set(response.items.map((row) => row.id));
+        const preservePages = before.page > 1 && response.hasMore && before.items.some((row) => received.has(row.id));
+        publish({
+          ...response,
+          items: preservePages ? [...response.items, ...before.items.filter((row) => !received.has(row.id))] : response.items,
+          page: preservePages ? before.page : 1,
+          hasMore: preservePages ? before.hasMore : response.hasMore,
+          error: "",
+          loading: false,
+        });
+
+        return true;
+      } catch {
+        return false;
+      } finally {
+        current.polling = false;
+      }
+    }
+
+    current.revision++;
     current.busy = true;
     publish({ ...before, loading: true, error: "" });
     try {
@@ -58,6 +87,8 @@ export function useServerNotifications(userId?: number) {
       }
 
       const response = await getNotificationPage(page);
+      if (scope.current !== current || readSession()?.user.id !== userId) return false;
+
       const items = mode === "next"
         ? [...new Map([...before.items, ...response.items].map((row) => [row.id, row])).values()]
         : response.items;
@@ -85,17 +116,21 @@ export function useServerNotifications(userId?: number) {
   useEffect(() => {
     if (userId === undefined) return;
 
-    const current = { userId, busy: false, feed: initial };
+    const current = { userId, busy: false, polling: false, revision: 0, feed: initial };
     scope.current = current;
     void load("refresh");
     const focus = () => {
-      if (document.visibilityState === "visible") void load("refresh");
+      if (document.visibilityState === "visible") void load("poll");
     };
 
     window.addEventListener("focus", focus);
+    document.addEventListener("visibilitychange", focus);
+    const timer = window.setInterval(focus, 15_000);
 
     return () => {
       window.removeEventListener("focus", focus);
+      document.removeEventListener("visibilitychange", focus);
+      window.clearInterval(timer);
       if (scope.current === current) scope.current = null;
     };
   }, [load, userId]);

@@ -86,7 +86,7 @@ export function ChatHistory({ chat, messageId }: { chat: Chat; messageId?: strin
                       variant="icon"
                       target={{
                         type: "MESSAGE", id: `${chat.id}:${message.id}`, label: message.text || "Фотография",
-                        subject: { id: chat.partner.id, name: chat.partner.name }, detail: chat.lot.title,
+                        subject: { id: chat.partner.id, name: chat.partner.name }, detail: chat.lot.title, messageAt: message.at,
                         photos: message.photos.map((photo) => ({ ...photo, name: "Фотография из сообщения" })),
                       }}
                     />}

@@ -319,8 +319,10 @@
   flex-shrink: 0;
 }
 
-.iconDanger {
+.iconDanger,
+.iconButton {
   padding: 11px;
+  min-width: 44px;
 }
 
 .pagination {

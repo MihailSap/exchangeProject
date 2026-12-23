@@ -1,4 +1,5 @@
-export type { Lot, LotStatus } from "./model/lot";
+export type { Lot, LotStatus, LotStatusCounts } from "./model/lot";
+export { canDeleteLot } from "./model/lot";
 export { isLot } from "./model/validation";
 export { getFixtureLot, saveFixtureLot, getLotPath } from "./model/fixtures";
 export {

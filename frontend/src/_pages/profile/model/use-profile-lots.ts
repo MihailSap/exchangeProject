@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import type { Lot, LotStatus } from "@/src/entities/lot";
+import type { Lot, LotStatus, LotStatusCounts } from "@/src/entities/lot";
 
 import { getLotList } from "@/src/entities/lot";
 import { ApiError } from "@/src/shared/api/client";
@@ -20,13 +20,22 @@ const ownStatuses: Record<CountedStatus, readonly [LotStatus, ...LotStatus[]]> =
   ARCHIVED: ["ARCHIVED"],
 };
 
-function getProfileLots(id: number, own: boolean, filter: CountedStatus, page: number) {
+function getProfileLots(id: number, own: boolean, filter: CountedStatus, page: number, perPage = pageSize) {
   return getLotList({
     ...(own ? { is_mine: true } : { by_user: id }),
     statuses: own ? ownStatuses[filter] : ownStatuses.ACTIVE,
     page,
-    per_page: pageSize,
+    per_page: perPage,
   }, own ? id : undefined);
+}
+
+function profileCounts(statusCounts: LotStatusCounts): Record<CountedStatus, number> {
+  return {
+    all: ownStatuses.all.reduce((total, status) => total + statusCounts[status], 0),
+    ACTIVE: statusCounts.ACTIVE,
+    MODERATION: statusCounts.MODERATION,
+    ARCHIVED: statusCounts.ARCHIVED,
+  };
 }
 
 export function useProfileLots(id: number | undefined, own: boolean, filter: ProfileLotFilter | null) {
@@ -41,25 +50,17 @@ export function useProfileLots(id: number | undefined, own: boolean, filter: Pro
   const requested = pages.key === key ? pages.requested : 1;
 
   useEffect(() => {
-    if (id === undefined) return;
+    if (id === undefined || filter !== "COMPLETED" || counts?.scope === scope) return;
 
     let active = true;
-    const filters: CountedStatus[] = own ? ["all", "ACTIVE", "MODERATION", "ARCHIVED"] : ["all"];
-    void Promise.allSettled(filters.map((status) => getProfileLots(id, own, status, 1)))
-      .then((responses) => {
-        if (!active) return;
-
-        const totals: Partial<Record<CountedStatus, number>> = {};
-        responses.forEach((response, index) => {
-          if (response.status === "fulfilled") totals[filters[index]] = response.value.total;
-        });
-        setCounts({ scope, totals });
-      });
+    void getProfileLots(id, own, "all", 1, 1).then(({ statusCounts, total }) => {
+      if (active) setCounts({ scope, totals: statusCounts ? profileCounts(statusCounts) : { all: total } });
+    }).catch(() => undefined);
 
     return () => {
       active = false;
     };
-  }, [id, own, scope]);
+  }, [id, own, filter, scope, counts?.scope]);
 
   useEffect(() => {
     if (id === undefined || filter === null || filter === "COMPLETED") return;
@@ -68,15 +69,24 @@ export function useProfileLots(id: number | undefined, own: boolean, filter: Pro
     void (async () => {
       const lots = new Map<number, Lot>();
       let total = 0;
+      let statusCounts: LotStatusCounts | undefined;
       for (let page = 1; page <= requested; page++) {
         const result = await getProfileLots(id, own, filter, page);
         if (!active) return;
 
         total = result.total;
+        statusCounts = result.statusCounts ?? statusCounts;
         result.lots.forEach((lot) => lots.set(lot.id, lot));
         if (page * pageSize >= total || !result.lots.length) break;
       }
 
+      setCounts((previous) => ({
+        scope,
+        totals: statusCounts ? profileCounts(statusCounts) : {
+          ...(previous?.scope === scope ? previous.totals : {}),
+          [filter]: total,
+        },
+      }));
       setResult({ key, page: requested, lots: [...lots.values()], total });
     })().catch((error: unknown) => {
       if (!active) return;
@@ -89,7 +99,7 @@ export function useProfileLots(id: number | undefined, own: boolean, filter: Pro
     return () => {
       active = false;
     };
-  }, [id, own, filter, key, requested, notify]);
+  }, [id, own, filter, key, scope, requested, notify]);
 
   const current = result?.key === key ? result : undefined;
   const error = failure?.key === key ? failure : undefined;

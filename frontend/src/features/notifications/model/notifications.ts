@@ -16,6 +16,7 @@ export const NOTIFICATION_TYPES = [
   "LOT_REPUBLISHED",
   "EXCHANGE_COMPLETED",
   "EXCHANGE_CANCELLED",
+  "LOT_UPDATED",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 export type NotificationCategory = "offers" | "messages" | "reviews" | "information";
@@ -51,6 +52,36 @@ export type ServerNotification = {
   priority?: string | null;
 };
 export type DisplayNotification = NotificationItem | ServerNotification;
+
+const serverNotificationTypes: Partial<Record<string, NotificationType>> = {
+  ACCOUNT_FREEZE: "ACCOUNT_FROZEN",
+  ACCOUNT_UNFREEZE: "ACCOUNT_UNFROZEN",
+  MODERATOR_ALARM: "MODERATOR_WARNING",
+  REJECT_LOT_MODERATOR: "LOT_REJECTED",
+  OFFER_REJECTED: "OFFER_DECLINED",
+  NEW_MESSAGE: "CHAT_MESSAGE",
+  LOT_ARCHIVED: "LOT_EXPIRING",
+  APPROVE_LOT_MODERATOR: "LOT_APPROVED",
+  LOT_REPUBLICATED: "LOT_REPUBLISHED",
+  OFFER_COMPLETED: "EXCHANGE_COMPLETED",
+  OFFER_CANCELLED: "EXCHANGE_CANCELLED",
+};
+
+export function normalizeServerNotificationType(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+
+  const type = value.toUpperCase();
+
+  return serverNotificationTypes[type] ?? type;
+}
+
+export function isServerNotificationImportant(item: ServerNotification): boolean {
+  if (item.type === "ACCOUNT_FROZEN" || item.type === "MODERATOR_WARNING") return false;
+
+  const type = NOTIFICATION_TYPES.find((type) => type === item.type);
+
+  return type ? isImportant(type) : item.priority === "IMPORTANT" || item.priority === "CRITICAL";
+}
 
 export const DEFAULT_SETTINGS: NotificationSettings = {
   offers: true,
@@ -146,7 +177,12 @@ export function notificationText(item: (NotificationEvent & { count?: number }) 
   title: string;
   text: string;
 } {
-  if ("serverId" in item) return { title: item.title, text: item.text };
+  if ("serverId" in item) return {
+    title: item.title,
+    text: item.type === "ACCOUNT_FROZEN"
+      ? item.text.replace(/\s*Для разморозки обратитесь в поддержку\.?\s*$/i, "")
+      : item.text,
+  };
 
   const lot = item.lotTitle ? `«${item.lotTitle}»` : "";
   const reason = item.reason || "Причина не указана";
@@ -183,6 +219,7 @@ export function notificationText(item: (NotificationEvent & { count?: number }) 
     LOT_REPUBLISHED: ["Лот снова активен", `Лот ${lot} снова активен`],
     EXCHANGE_COMPLETED: ["Обмен завершён", "Обмен завершен. Вы можете оставить отзыв"],
     EXCHANGE_CANCELLED: ["Обмен отменён", "Обмен отменен. Лоты возвращены в активные"],
+    LOT_UPDATED: ["Лот обновлён", `Лот ${lot} обновлён`],
   };
 
   const [title, text] = texts[item.type];
@@ -192,7 +229,18 @@ export function notificationText(item: (NotificationEvent & { count?: number }) 
 export function notificationHref(item: NotificationEvent | ServerNotification): string {
   if ("serverId" in item) {
     const link = item.href;
-    if (!link || link.includes("\\") || /\s/.test(link)) return "/profile";
+    if (!link) {
+      if (item.type === "CHAT_MESSAGE" || item.type === "LOT_UPDATED") return "/chats";
+
+      if (item.type === "NEW_REVIEW") return "/profile?section=reviews";
+
+      if (["NEW_OFFER", "OFFER_ACCEPTED", "OFFER_DECLINED", "EXCHANGE_COMPLETED", "EXCHANGE_CANCELLED"].includes(item.type ?? ""))
+        return "/offers";
+
+      return "/profile";
+    }
+
+    if (link.includes("\\") || /\s/.test(link)) return "/profile";
 
     if (/^\/(?:lots|users)\/[1-9]\d*$/.test(link) || link === "/profile") return link;
 

@@ -1,5 +1,6 @@
 import { invalidateLotLists } from "./lot-list-api";
 import { saveFixtureLot } from "../model/fixtures";
+import { canDeleteLot } from "../model/lot";
 import { isLot } from "../model/validation";
 import { sameWants, wantKey } from "../model/wants";
 
@@ -203,6 +204,9 @@ async function readServerLot(id: number): Promise<Lot> {
 }
 
 export async function deleteLot(lot: Lot): Promise<void> {
+  if (!canDeleteLot(lot.status))
+    throw new ApiError("Текущее состояние лота не позволяет удалить его.", 409);
+
   if (lot.source === "fixture") {
     saveFixtureLot({ ...lot, status: "DELETED" });
 

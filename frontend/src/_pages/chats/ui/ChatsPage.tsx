@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -17,7 +16,7 @@ import { useSession } from "@/src/entities/session";
 import { subscribeAccountEvents } from "@/src/shared/api/account-events";
 import { ApiError } from "@/src/shared/api/client";
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
-import { Icon } from "@/src/shared/ui/icon";
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Loading } from "@/src/shared/ui/loading";
 import { SiteFooter, SiteHeader } from "@/src/widgets/site-chrome";
 
@@ -95,20 +94,16 @@ function Workspace({ account }: { account: number }) {
 
   if (offer.error) return <Failure error={offer.error} retry={offer.retry} />;
 
-  if (!chats || (mobileOpen && !selected)) return <Loading label="Загружаем чаты…" />;
+  if ((!chats && !search.trim() && !archived) || (mobileOpen && !selected)) return <Loading label="Загружаем чаты…" />;
 
-  if (!chats.length && !selected) return (
-    <section className={styles.emptyState}>
-      <span className={styles.emptyIcon}>
-        <Icon name="chat" />
-      </span>
-      <h2>У вас пока нет чатов</h2>
-      <p>Откройте лот и напишите владельцу, чтобы начать переписку.</p>
-      <Link href="/catalog" className={styles.primary}>
-        Найти обмен
-        <Icon name="arrow" />
-      </Link>
-    </section>
+  if (!folder.length && !selected && !search.trim() && !archived) return (
+    <EmptyState
+      heading="h2"
+      title="У вас пока нет чатов"
+      description="Откройте лот и напишите владельцу, чтобы начать переписку."
+      icon="chat"
+      action={{ label: "Найти обмен", href: "/catalog" }}
+    />
   );
 
   return (
@@ -120,6 +115,7 @@ function Workspace({ account }: { account: number }) {
         search={search}
         unread={unread}
         hasMore={hasMore}
+        loading={!chats}
         onNext={next}
         onSearch={setSearch}
       />
@@ -134,11 +130,12 @@ function Workspace({ account }: { account: number }) {
         />
       ) : (
         <div className={styles.noSelection}>
-          <span className={styles.emptyIcon}>
-            <Icon name="chat" />
-          </span>
-          <p>{archived ? "В архиве пока нет переписок." : "Начните новую переписку из каталога."}</p>
-          {!archived && <Link href="/catalog" className={styles.secondary}>Найти обмен</Link>}
+          {!chats ? <Loading compact label="Загружаем чаты…" /> : <EmptyState
+            compact
+            title={search.trim() ? "Ничего не найдено." : archived ? "В архиве пока нет переписок." : "Начните новую переписку из каталога."}
+            icon={search.trim() ? "search" : "chat"}
+            action={search.trim() ? { label: "Сбросить поиск", onClick: () => setSearch("") } : !archived ? { label: "Найти обмен", href: "/catalog" } : undefined}
+          />}
         </div>
       )}
     </div>

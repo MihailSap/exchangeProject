@@ -10,6 +10,7 @@ import type { NotificationCategory } from "@/src/features/notifications";
 
 import { useNotifications, notificationHref, notificationText } from "@/src/features/notifications";
 import { useDismissable } from "@/src/shared/lib/use-dismissable";
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Icon } from "@/src/shared/ui/icon";
 import { Loading } from "@/src/shared/ui/loading";
 
@@ -184,9 +185,7 @@ export function HeaderNotifications({
                   })
                 ) : !loading && !error && (
                   <div className={styles.emptyNotifications}>
-                    <Icon name="check" />
-                    <strong>Уведомлений пока нет</strong>
-                    <p>Здесь появятся новости о ваших лотах и обменах.</p>
+                    <EmptyState compact title="Уведомлений пока нет" description="Здесь появятся новости о ваших лотах и обменах." icon="check" />
                   </div>
                 )}
                 {loading && <Loading compact label="Загружаем уведомления…" />}

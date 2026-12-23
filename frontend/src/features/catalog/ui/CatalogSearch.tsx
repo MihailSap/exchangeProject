@@ -21,6 +21,7 @@ export function CatalogSearch({
   return (
     <form
       className={styles.search}
+      data-field-control
       role="search"
       onSubmit={(event) => {
         event.preventDefault();

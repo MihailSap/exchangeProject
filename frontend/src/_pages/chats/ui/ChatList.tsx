@@ -7,9 +7,11 @@ import type { Chat } from "@/src/entities/chat";
 
 import { messagePreview, unreadCount } from "@/src/entities/chat";
 import { Avatar } from "@/src/shared/ui/avatar";
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Icon } from "@/src/shared/ui/icon";
+import { Loading } from "@/src/shared/ui/loading";
 
-export function ChatList({ chats, selected, archived, search, unread, onSearch, hasMore, onNext }: {
+export function ChatList({ chats, selected, archived, search, unread, onSearch, hasMore, onNext, loading }: {
   chats: Chat[];
   selected?: string;
   archived: boolean;
@@ -18,6 +20,7 @@ export function ChatList({ chats, selected, archived, search, unread, onSearch, 
   onSearch: (value: string) => void;
   hasMore?: boolean;
   onNext?: () => void;
+  loading: boolean;
 }) {
   const query = search.trim().toLocaleLowerCase("ru-RU");
   const visible = chats;
@@ -29,7 +32,7 @@ export function ChatList({ chats, selected, archived, search, unread, onSearch, 
           <h2>Сообщения</h2>
           {unread > 0 && <span className={styles.unreadTotal} aria-label={`Непрочитанных сообщений: ${unread}`}>{unread}</span>}
         </div>
-        <label className={styles.search}>
+        <label className={styles.search} data-field-control>
           <Icon name="search" />
           <input
             type="search"
@@ -45,7 +48,7 @@ export function ChatList({ chats, selected, archived, search, unread, onSearch, 
           <Link href="/chats?folder=archive" scroll={false} aria-current={archived ? "page" : undefined}>Архив</Link>
         </nav>
       </div>
-      {visible.length ? (
+      {loading ? <Loading compact label="Загружаем чаты…" /> : visible.length ? (
         <ul className={styles.chatList}>
           {visible.map((chat) => {
             const last = chat.lastMessage ?? chat.messages.at(-1);
@@ -76,9 +79,16 @@ export function ChatList({ chats, selected, archived, search, unread, onSearch, 
           })}
         </ul>
       ) : (
-        <p className={styles.listEmpty} role="status">{query ? "Ничего не найдено." : archived ? "В архиве пока нет чатов." : "Активных чатов пока нет."}</p>
+        <div className={styles.listEmpty}>
+          <EmptyState
+            compact
+            title={query ? "Ничего не найдено." : archived ? "В архиве пока нет чатов." : "Активных чатов пока нет."}
+            icon={query ? "search" : "chat"}
+            action={query ? { label: "Сбросить поиск", onClick: () => onSearch("") } : !archived ? { label: "Найти обмен", href: "/catalog" } : undefined}
+          />
+        </div>
       )}
-      {hasMore && <button className={styles.secondary} type="button" onClick={onNext}>Загрузить ещё</button>}
+      {!loading && hasMore && <button className={styles.secondary} type="button" onClick={onNext}>Загрузить ещё</button>}
     </aside>
   );
 }

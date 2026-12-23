@@ -13,4 +13,9 @@ public class ConflictException extends RuntimeException {
     public ConflictException(ErrorCode errorCode) {
         this.errorCode = errorCode;
     }
+
+    public ConflictException(ErrorCode errorCode, String message) {
+        super(message);
+        this.errorCode = errorCode;
+    }
 }

@@ -12,8 +12,7 @@
   letter-spacing: -0.035em;
 }
 
-.emptyState p,
-.noSelection p {
+.emptyState p {
   margin: 0;
   color: var(--color-text-secondary);
   font-size: 0.9rem;
@@ -92,10 +91,6 @@
   color: var(--color-text-secondary);
 }
 
-.search:focus-within {
-  border-color: var(--color-brand);
-}
-
 .search svg,
 .rating svg {
   width: 15px;
@@ -112,11 +107,6 @@
   color: var(--color-text);
   font: inherit;
   font-size: 0.82rem;
-}
-
-.search input:focus {
-  outline: 0;
-  box-shadow: none;
 }
 
 .folders {
@@ -234,9 +224,7 @@
 }
 
 .listEmpty {
-  padding: 0 16px;
-  color: var(--color-text-secondary);
-  font-size: 0.85rem;
+  padding: 12px;
 }
 
 .thread {
@@ -829,17 +817,6 @@
   font-size: 1.25rem;
 }
 
-.emptyIcon,
-.threadEmpty > svg {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  place-items: center;
-  border-radius: 14px;
-  background: var(--color-info-bg);
-  color: var(--color-brand);
-}
-
 .noSelection {
   grid-column: 2 / -1;
 }
@@ -849,15 +826,6 @@
   padding: 12px;
 }
 
-.threadEmpty > svg {
-  padding: 10px;
-}
-
-.threadEmpty p {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: 0.85rem;
-}
 
 .visuallyHidden {
   position: absolute;

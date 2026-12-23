@@ -11,6 +11,7 @@ import type { Complaint, ComplaintType } from "@/src/entities/complaint";
 import {
   COMPLAINT_REVIEW_TIME, complaintReasonLabel, complaintStatuses, complaintTypes, getServerComplaintPage,
 } from "@/src/entities/complaint";
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Loading } from "@/src/shared/ui/loading";
 
 const pageSize = 6;
@@ -140,7 +141,7 @@ export function AdminComplaints({ active, userId, onDenied }: { active: boolean;
             </nav>
           )}
         </>
-      ) : <p className={styles.state}>В этом разделе пока нет жалоб.</p>}
+      ) : <EmptyState title="В этом разделе пока нет жалоб." icon="flag" />}
       {active && current && <ComplaintReviewDialog
         key={current.id}
         complaint={current}

@@ -14,11 +14,13 @@ import ru.urfu.exchangeProject.PathsConstants;
 import ru.urfu.exchangeProject.dto.user.UserFreezeRequest;
 import ru.urfu.exchangeProject.dto.user.UserListResponse;
 import ru.urfu.exchangeProject.dto.user.UserResponse;
+import ru.urfu.exchangeProject.dto.user.UserRoleRequest;
 import ru.urfu.exchangeProject.exception.customEx.UserNotFoundException;
 import ru.urfu.exchangeProject.exception.customEx.news.UserConflictException;
 import ru.urfu.exchangeProject.mapper.UserMapper;
 import ru.urfu.exchangeProject.model.user.User;
 import ru.urfu.exchangeProject.service.UserService;
+import ru.urfu.exchangeProject.service.impl.AdminRoleService;
 
 import java.util.List;
 
@@ -33,13 +35,21 @@ public class AdminController {
     private final UserMapper userMapper;
     private final ru.urfu.exchangeProject.service.impl.ModerationAuditService audit;
     private final ru.urfu.exchangeProject.service.AuthService authService;
+    private final AdminRoleService roles;
 
     @Autowired
-    public AdminController(UserService userService, UserMapper userMapper, ru.urfu.exchangeProject.service.impl.ModerationAuditService audit, ru.urfu.exchangeProject.service.AuthService authService) {
+    public AdminController(UserService userService, UserMapper userMapper, ru.urfu.exchangeProject.service.impl.ModerationAuditService audit, ru.urfu.exchangeProject.service.AuthService authService, AdminRoleService roles) {
         this.userService = userService;
         this.userMapper = userMapper;
         this.audit = audit;
         this.authService = authService;
+        this.roles = roles;
+    }
+
+    @Operation(description = "Изменение роли пользователя")
+    @PatchMapping("/users/{userId}/role")
+    public void changeRole(@PathVariable long userId, @Valid @RequestBody UserRoleRequest request) {
+        roles.changeRole(authService.getAuthenticatedUserEmail(), userId, request.role());
     }
 
     @Operation(description = "Получение списка пользователей")

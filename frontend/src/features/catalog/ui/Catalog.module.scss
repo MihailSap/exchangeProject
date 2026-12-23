@@ -359,46 +359,12 @@
   text-align: center;
 }
 
-.emptyIcon {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: var(--color-hover);
-  color: var(--color-brand);
-}
-
-.empty h2 {
-  margin: 0;
-  font-size: 23px;
-}
-
 .empty p {
   max-width: 450px;
   margin: 0;
   color: var(--color-text-secondary);
   font-size: 14px;
   line-height: 1.6;
-}
-
-.empty a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px;
-  border-radius: 8px;
-  color: var(--color-brand);
-  font-size: 13px;
-  text-decoration: none;
-}
-
-.empty a:hover {
-  background: var(--color-hover);
-}
-
-.empty a:active {
-  opacity: 0.75;
 }
 
 .pagination {
@@ -561,15 +527,6 @@
     padding: 24px 18px;
   }
 
-  .empty h2 {
-    font-size: 20px;
-  }
-
-  .empty a {
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-
   .skeletonGrid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -579,16 +536,6 @@
   .skeleton span {
     animation: none;
   }
-}
-
-.search:focus-within {
-  border-color: var(--color-brand);
-  box-shadow: 0 0 0 3px rgb(23 107 77 / 12%);
-}
-
-.search input:focus {
-  outline: none;
-  box-shadow: none;
 }
 
 .sort > div {

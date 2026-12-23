@@ -115,15 +115,19 @@ function Composer({ lotId, viewerId }: { lotId: number; viewerId: number }) {
               <p className={styles.caption}>Ваши лоты</p>
               <ExchangeLots
                 lots={lots}
+                onAdd={() => setPicking(true)}
+                addDisabled={busy}
                 lotHref={(id) => `/lots/${id}`}
                 onRemove={busy ? undefined : (id) =>
                   setSelected((previous) => previous.filter((value) => String(value.id) !== id))
                 }
               />
-              <button className={styles.secondary} type="button" disabled={busy} onClick={() => setPicking(true)}>
-                <Icon name="plus" />
-                {lots.length ? "Добавить ещё лот" : "Добавить лот"}
-              </button>
+              {lots.length > 0 && (
+                <button className={styles.secondary} type="button" disabled={busy} onClick={() => setPicking(true)}>
+                  <Icon name="plus" />
+                  Добавить ещё лот
+                </button>
+              )}
               {lots.length > 0 && <ExchangeTotal lots={lots} />}
             </section>
             <section className={styles.panel}>

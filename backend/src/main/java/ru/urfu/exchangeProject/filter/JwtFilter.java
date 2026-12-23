@@ -43,7 +43,7 @@ public class JwtFilter extends OncePerRequestFilter {
                     JwtAuthentication authentication = JwtUtils.generate(claims);
                     if (StringUtils.hasText(authentication.getEmail()) && authentication.getRole() != null) {
                         userRepository.findByEmail(authentication.getEmail()).ifPresent(user -> {
-                            authentication.setRole(user.getStatus() == UserStatus.FROZEN ? Role.USER : user.getRole());
+                            authentication.setRole(user.getStatus() != UserStatus.ACTIVE || !user.isEmailConfirmed() ? Role.USER : user.getRole());
                             authentication.setAuthenticated(true);
                             SecurityContextHolder.getContext().setAuthentication(authentication);
                         });

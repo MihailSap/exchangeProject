@@ -12,6 +12,7 @@ import { getCatalogPage } from "@/src/entities/lot";
 import { CatalogLotCard } from "@/src/entities/lot/ui";
 import { useSession, updateSessionProfile } from "@/src/entities/session";
 import { ApiError } from "@/src/shared/api/client";
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Icon } from "@/src/shared/ui/icon";
 import { Loading } from "@/src/shared/ui/loading";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
@@ -124,19 +125,17 @@ export function HomeDiscovery() {
             </button>
           </div>
         ) : state.categories.length === 0 ? (
-          <p className={styles.subtitle}>Категории пока не добавлены</p>
+          <div className={styles.discoveryEmpty}>
+            <EmptyState compact title="Категории пока не добавлены" icon="lots" action={{ label: "Перейти в каталог", href: "/catalog" }} />
+          </div>
         ) : null}
-        <div className={styles.categories}>
-          {state.status === "ready" &&
-            state.categories
+        {(state.status !== "ready" || state.categories.length > 0) && (
+          <div className={styles.categories}>
+            {state.status === "ready" && state.categories
               .filter((category) => category.parentId === null)
               .slice(0, 5)
               .map((category) => (
-                <Link
-                  key={category.id}
-                  className={styles.category}
-                  href={`/catalog?category=${category.id}`}
-                >
+                <Link key={category.id} className={styles.category} href={`/catalog?category=${category.id}`}>
                   <span className={styles.dot} aria-hidden="true" />
                   <strong>{category.name}</strong>
                   <span aria-hidden="true">
@@ -144,14 +143,15 @@ export function HomeDiscovery() {
                   </span>
                 </Link>
               ))}
-          <Link className={styles.category} href="/catalog">
-            <span className={styles.dot} aria-hidden="true" />
-            <strong>Другое</strong>
-            <span aria-hidden="true">
-              <Icon name="arrowUpRight" />
-            </span>
-          </Link>
-        </div>
+            <Link className={styles.category} href="/catalog">
+              <span className={styles.dot} aria-hidden="true" />
+              <strong>Другое</strong>
+              <span aria-hidden="true">
+                <Icon name="arrowUpRight" />
+              </span>
+            </Link>
+          </div>
+        )}
       </section>
       <section
         className={styles.section}
@@ -186,20 +186,13 @@ export function HomeDiscovery() {
             <button type="button" className={styles.textButton} onClick={() => setAttempt((value) => value + 1)}>Повторить загрузку</button>
           </div>
         ) : empty ? (
-          <div className={styles.discoveryState}>
-            <span className={styles.discoveryIcon}>
-              <Icon name={personalized ? "search" : "lots"} />
-            </span>
-            <div role="status">
-              <h3>{personalized ? "Пока нет рекомендаций" : "Опубликованных предложений пока нет"}</h3>
-              <p>{personalized ? "Посмотрите другие предложения в каталоге." : "Новые лоты появятся здесь после модерации."}</p>
-            </div>
-            {personalized && (
-              <Link className={styles.more} href="/catalog">
-                Перейти в каталог
-                <Icon name="arrow" />
-              </Link>
-            )}
+          <div className={styles.discoveryEmpty}>
+            <EmptyState
+              title={personalized ? "Пока нет рекомендаций" : "Опубликованных предложений пока нет"}
+              description={personalized ? "Посмотрите другие предложения в каталоге." : "Новые лоты появятся здесь после модерации."}
+              icon={personalized ? "search" : "lots"}
+              action={personalized ? { label: "Перейти в каталог", href: "/catalog" } : undefined}
+            />
           </div>
         ) : (
           <>

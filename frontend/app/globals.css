@@ -31,6 +31,7 @@
   --color-success-border: #b8dba9;
   --color-info-bg: #e9f3ee;
   --color-info-border: #b8d7c8;
+  --field-focus-color: var(--color-brand);
 }
 
 * {
@@ -203,7 +204,12 @@ summary:focus-visible,
   }
 }
 
-:where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select) {
+:where(
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]),
+  textarea,
+  select,
+  [data-field-control]
+) {
   transition:
     border-color 180ms ease,
     box-shadow 180ms ease,
@@ -211,14 +217,27 @@ summary:focus-visible,
     color 500ms ease;
 }
 
-:where(
-  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+:where(input, textarea, select, button[role="combobox"])[aria-invalid="true"],
+[data-field-control]:has([aria-invalid="true"]) {
+  --field-focus-color: var(--color-error);
+}
+
+:is(
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]),
   textarea,
-  select
-):focus {
+  select,
+  button[role="combobox"]
+):not(:disabled):not(:where([data-field-control] *)):focus,
+button[role="combobox"][aria-expanded="true"]:not(:disabled),
+[data-field-control]:focus-within {
   outline: none;
-  border-color: var(--color-brand);
-  box-shadow: 0 0 0 3px rgb(23 107 77 / 12%);
+  border-color: var(--field-focus-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--field-focus-color) 12%, transparent);
+}
+
+[data-field-control] :is(input, textarea):focus {
+  outline: none;
+  box-shadow: none;
 }
 
 :where(input[type="checkbox"], input[type="radio"], input[type="file"]):focus-visible {

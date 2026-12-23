@@ -10,6 +10,7 @@ import { categoryRows } from "../model/category-tree";
 import type { AdminCategory } from "../model/contracts";
 import type { CSSProperties } from "react";
 
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Icon } from "@/src/shared/ui/icon";
 import { Modal } from "@/src/shared/ui/modal";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
@@ -134,11 +135,12 @@ export function AdminCategories({ initial, onDenied }: Props) {
           </button>
         </div>
       ) : visible.length === 0 ? (
-        <p className={styles.state}>
-          {categories.length
-            ? "Категории не найдены"
-            : "Категорий пока нет. Создайте первую категорию."}
-        </p>
+        <EmptyState
+          title={categories.length ? "Категории не найдены" : "Категорий пока нет"}
+          description={categories.length ? undefined : "Создайте первую категорию."}
+          icon={categories.length ? "search" : "lots"}
+          action={categories.length ? { label: "Сбросить поиск", onClick: () => setQuery("") } : { label: "Добавить категорию", onClick: () => setEditor({ category: null }), disabled: busy }}
+        />
       ) : (
         <div className={styles.categoryList}>
           {visible.map(({ category, depth }) => (

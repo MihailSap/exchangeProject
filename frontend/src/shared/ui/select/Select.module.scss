@@ -60,18 +60,11 @@
 }
 
 .trigger:hover:not(:disabled) {
-  border-color: var(--color-brand);
+  border-color: var(--field-focus-color);
 }
 
 .trigger:active:not(:disabled) {
   background: var(--color-hover);
-}
-
-.trigger:focus-visible,
-.trigger[aria-expanded="true"] {
-  outline: none;
-  border-color: var(--color-brand);
-  box-shadow: 0 0 0 3px rgb(23 107 77 / 12%);
 }
 
 .trigger[aria-invalid="true"] {
@@ -91,12 +84,6 @@
   background: var(--color-input);
   font-size: 13px;
   border-radius: 10px;
-}
-
-.filter .trigger:hover:not(:disabled),
-.filter .trigger:focus-visible,
-.filter .trigger[aria-expanded="true"] {
-  border-color: var(--color-brand);
 }
 
 .sort .trigger {

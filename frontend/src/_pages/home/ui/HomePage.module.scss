@@ -276,21 +276,8 @@
   text-align: center;
 }
 
-.discoveryIcon {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: var(--color-hover);
-  color: var(--color-brand);
-}
-
-.discoveryState h3 {
-  margin: 0;
-  color: var(--color-text);
-  font-size: 18px;
-  line-height: 1.4;
+.discoveryEmpty {
+  margin: 20px 20px 0;
 }
 
 .discoveryState p {
@@ -300,10 +287,6 @@
   font-size: 14px;
   line-height: 1.6;
   overflow-wrap: anywhere;
-}
-
-.discoveryState h3 + p {
-  margin-top: 6px;
 }
 
 .carouselControls {
@@ -411,7 +394,8 @@
     margin-inline: 0;
   }
 
-  .discoveryState {
+  .discoveryState,
+  .discoveryEmpty {
     margin-inline: 0;
   }
 }

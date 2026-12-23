@@ -6,6 +6,7 @@ import styles from "./InformationPage.module.scss";
 import { FAQ } from "../model/faq";
 
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Icon } from "@/src/shared/ui/icon";
 import { SiteHeader, SiteFooter } from "@/src/widgets/site-chrome";
 
@@ -82,13 +83,13 @@ export function FaqPage() {
                 </section>
               ))
             ) : (
-              <section className={styles.empty}>
-                <h2>Ничего не найдено</h2>
-                <p>Попробуйте другой запрос или выберите категорию.</p>
-                <button type="button" onClick={() => setQuery("")}>
-                  Сбросить поиск
-                </button>
-              </section>
+              <EmptyState
+                heading="h2"
+                title="Ничего не найдено"
+                description="Попробуйте другой запрос или выберите категорию."
+                icon="search"
+                action={{ label: "Сбросить поиск", onClick: () => setQuery("") }}
+              />
             )}
           </div>
         </div>

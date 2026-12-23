@@ -36,6 +36,7 @@ public class User extends BaseEntity {
     private Instant createdAt;
     private Instant updatedAt;
     private Instant deletedAt;
+    @Column(updatable = false)
     private Role role;
     private String passwordResetToken;
     private LocalDateTime passwordResetTokenExpiresAt;

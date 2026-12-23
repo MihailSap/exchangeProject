@@ -344,19 +344,7 @@
 }
 
 .emptyNotifications {
-  display: grid;
-  justify-items: center;
-  gap: 14px;
-  padding: 28px;
-  text-align: center;
-  font-size: 13px;
-}
-
-.emptyNotifications p {
-  margin: 0;
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  line-height: 1.6;
+  padding: 12px;
 }
 
 .preferences {

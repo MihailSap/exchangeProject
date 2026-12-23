@@ -189,7 +189,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ExceptionResponse> handleConflictEx(ConflictException ex) {
         logger.error("ConflictException: {}", ex.getMessage(), ex);
         ExceptionErrorResponse exceptionErrorResponse = new ExceptionErrorResponse(
-                ex.getErrorCode(), null, null);
+                ex.getErrorCode(), ex.getMessage(), null);
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ExceptionResponse(exceptionErrorResponse));
     }
 

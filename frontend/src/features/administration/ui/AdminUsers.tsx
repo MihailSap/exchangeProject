@@ -1,17 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import styles from "./Administration.module.scss";
+import { UserRoleDialog } from "./UserRoleDialog";
 import { UserStatusDialog } from "./UserStatusDialog";
 import { getAdminUsers } from "../api/admin-api";
 
 import type { AdminUser, UsersPage } from "../model/contracts";
 import type { FormEvent } from "react";
 
+import { useSession } from "@/src/entities/session";
 import { ApiError } from "@/src/shared/api/client";
 import { Avatar } from "@/src/shared/ui/avatar";
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Icon } from "@/src/shared/ui/icon";
 import { Loading } from "@/src/shared/ui/loading";
 import { Select } from "@/src/shared/ui/select";
@@ -19,6 +23,8 @@ import { Select } from "@/src/shared/ui/select";
 type Props = { userId: number; active: boolean; onDenied: (error: unknown) => boolean };
 
 export function AdminUsers({ userId, active, onDenied }: Props) {
+  const router = useRouter();
+  const { user: sessionUser, setUser } = useSession();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
   const [status, setStatus] = useState("");
@@ -29,6 +35,7 @@ export function AdminUsers({ userId, active, onDenied }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState(false);
   const [selected, setSelected] = useState<AdminUser | null>(null);
+  const [roleTarget, setRoleTarget] = useState<AdminUser | null>(null);
   useEffect(() => {
     if (!active) return;
 
@@ -136,7 +143,16 @@ export function AdminUsers({ userId, active, onDenied }: Props) {
         result && (
           <>
             {result.content.length === 0 ? (
-              <p className={styles.state}>Пользователи не найдены</p>
+              <EmptyState
+                title="Пользователи не найдены"
+                icon="search"
+                action={filter || status ? { label: "Сбросить поиск и фильтры", onClick: () => {
+                  setQuery("");
+                  setFilter("");
+                  setStatus("");
+                  setPage(0);
+                } } : undefined}
+              />
             ) : (
               <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="Таблица пользователей">
                 <table className={styles.table}>
@@ -181,30 +197,41 @@ export function AdminUsers({ userId, active, onDenied }: Props) {
                           </div>
                         </td>
                         <td>
-                          <button
-                            type="button"
-                            className={user.status === "FROZEN" ? styles.secondary : styles.dangerOutline}
-                            disabled={user.id === userId || (user.role === "ADMIN" && user.status !== "FROZEN")}
-                            title={
-                              user.id === userId ? "Нельзя заморозить собственный аккаунт" : undefined
-                            }
-                            onClick={() => {
-                              setWarning(false);
-                              setSelected(user);
-                            }}
-                          >
-                            {user.status === "FROZEN" ? "Разморозить" : "Заморозить"}
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.secondary}
-                            disabled={user.id === userId}
-                            onClick={() => {
-                              setWarning(true);
-                              setSelected(user);
-                            }}
-                          >Предупредить
-                          </button>
+                          <div className={styles.userActions}>
+                            <button
+                              type="button"
+                              className={user.status === "FROZEN" ? styles.secondary : styles.dangerOutline}
+                              disabled={user.id === userId || (user.role === "ADMIN" && user.status !== "FROZEN")}
+                              title={
+                                user.id === userId ? "Нельзя заморозить собственный аккаунт" : undefined
+                              }
+                              onClick={() => {
+                                setWarning(false);
+                                setSelected(user);
+                              }}
+                            >
+                              {user.status === "FROZEN" ? "Разморозить" : "Заморозить"}
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.secondary}
+                              disabled={user.id === userId}
+                              onClick={() => {
+                                setWarning(true);
+                                setSelected(user);
+                              }}
+                            >Предупредить
+                            </button>
+                            <button
+                              type="button"
+                              className={user.role === "ADMIN" ? styles.dangerOutline : styles.secondary}
+                              disabled={user.role === "USER" && (user.status !== "ACTIVE" || !user.emailConfirmed)}
+                              title={user.role === "USER" && (user.status !== "ACTIVE" || !user.emailConfirmed) ? "Доступно активным пользователям с подтверждённой почтой" : undefined}
+                              onClick={() => setRoleTarget(user)}
+                            >
+                              {user.role === "ADMIN" ? "Снять права администратора" : "Назначить администратором"}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -248,6 +275,24 @@ export function AdminUsers({ userId, active, onDenied }: Props) {
           onDenied={onDenied}
           onSaved={() => {
             setSelected(null);
+            setAttempt((value) => value + 1);
+          }}
+        />
+      )}
+      {roleTarget && (
+        <UserRoleDialog
+          user={roleTarget}
+          onClose={() => setRoleTarget(null)}
+          onDenied={onDenied}
+          onSaved={() => {
+            setRoleTarget(null);
+            if (roleTarget.id === userId && sessionUser?.id === userId) {
+              setUser({ ...sessionUser, role: "USER" });
+              router.replace("/");
+
+              return;
+            }
+
             setAttempt((value) => value + 1);
           }}
         />

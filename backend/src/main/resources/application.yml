@@ -42,6 +42,9 @@ spring:
 
 app:
   public-url: ${APP_PUBLIC_URL}
+  bootstrap-admin:
+    email: ${APP_BOOTSTRAP_ADMIN_EMAIL:admin@menyaemsya.local}
+    password: ${APP_BOOTSTRAP_ADMIN_PASSWORD:}
   openrouter:
     api-key: ${OPENROUTER_API_KEY:}
     model: ${OPENROUTER_MODEL:openai/gpt-4.1-mini}

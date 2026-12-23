@@ -27,12 +27,7 @@
 }
 
 .control:hover {
-  border-color: var(--color-brand);
-}
-
-.control:focus-within {
-  border-color: var(--color-brand);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand) 12%, transparent);
+  border-color: var(--field-focus-color);
 }
 
 .invalid {
@@ -120,10 +115,6 @@
   color: var(--color-text);
   font: inherit;
   font-size: 13px;
-}
-
-.control input:focus {
-  box-shadow: none;
 }
 
 .control input::placeholder {

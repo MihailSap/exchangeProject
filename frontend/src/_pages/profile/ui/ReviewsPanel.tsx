@@ -9,6 +9,7 @@ import type { UserProfile } from "@/src/entities/profile";
 import type { ReceivedReview } from "@/src/entities/review";
 
 import { getReceivedReviewPage, getWrittenReviewPage, getReviewDistribution, subscribeReviews } from "@/src/entities/review";
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { LoadMore } from "@/src/shared/ui/load-more";
 import { Loading } from "@/src/shared/ui/loading";
 import { Stars } from "@/src/shared/ui/stars";
@@ -118,7 +119,7 @@ export function ReviewsPanel({ profile, viewerId }: { profile: UserProfile; view
       <div className={styles.list}>
         {rows.map((review) => <ReviewCard key={review.id} review={review} viewerId={viewerId} sent={tab === "sent"} />)}
         {loading && !rows.length && <Loading label="Загружаем отзывы…" />}
-        {!rows.length && !loading && !error && <p className={styles.empty}>{tab === "received" ? "Пока нет полученных отзывов." : "Пока нет оставленных отзывов."}</p>}
+        {!rows.length && !loading && !error && <EmptyState title={tab === "received" ? "Пока нет полученных отзывов." : "Пока нет оставленных отзывов."} icon="star" />}
         {error && <p className={styles.empty} role="status">{error}</p>}
         {(feed.hasMore || error) && <LoadMore
           busy={loading}

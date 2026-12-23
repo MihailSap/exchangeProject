@@ -182,38 +182,6 @@
   overflow-wrap: anywhere;
 }
 
-.empty {
-  padding: 28px;
-  border-radius: 16px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-}
-
-.empty p {
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--color-text-secondary);
-}
-
-.empty button {
-  background: var(--color-brand);
-  color: var(--color-on-brand);
-  border: 0;
-  border-radius: 10px;
-  padding: 12px 18px;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.empty button:hover {
-  background: var(--color-brand-hover);
-}
-
-.empty button:active {
-  transform: scale(0.98);
-}
-
 .rules {
   min-width: 0;
   padding: 8px 28px 28px;

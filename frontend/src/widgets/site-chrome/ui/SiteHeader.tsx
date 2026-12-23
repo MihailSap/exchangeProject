@@ -135,7 +135,7 @@ export function SiteHeader({ ownLot = false }: { ownLot?: boolean }) {
                       <Icon name="settings" />
                       Настройки профиля
                     </Link>
-                    {user.role === "ADMIN" && user.status === "ACTIVE" && (
+                    {user.role === "ADMIN" && user.status === "ACTIVE" && user.emailConfirmed && (
                       <Link href="/admin" className={dropdown.admin} onClick={closePanel}>
                         <Icon name="shield" />
                         Админ-панель

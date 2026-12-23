@@ -5,6 +5,7 @@ import java.util.*;
 import java.time.LocalDateTime;
 
 import jakarta.validation.ValidationException;
+import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -42,6 +43,7 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwordEncoder;
     private final OfferService offerService;
     private final NotificationService notificationService;
+    private final EntityManager entityManager;
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final int TOKEN_BYTES = 32;
@@ -56,13 +58,15 @@ public class UserServiceImpl implements UserService {
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             OfferService offerService,
-            NotificationService notificationService
+            NotificationService notificationService,
+            EntityManager entityManager
     ) {
         this.fileService = fileService;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.offerService = offerService;
         this.notificationService = notificationService;
+        this.entityManager = entityManager;
     }
 
     public User getByEmailConfirmationToken(String token) {
@@ -86,6 +90,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public User freezeUser(User user, String frozenReason, Long moderatorId) {
         user = userRepository.findForUpdate(user.getId()).orElseThrow(() -> new ru.urfu.exchangeProject.exception.customEx.NotFoundException(ru.urfu.exchangeProject.dto.exceptions.ErrorCode.NOT_FOUND_EXCEPTION));
+        entityManager.refresh(user);
         if (user.getRole() == Role.ADMIN || frozenReason == null || frozenReason.trim().length() < 3
                 || frozenReason.trim().length() > 500) {
             throw new BadRequestException();
@@ -113,6 +118,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public User unfreezeUser(User user) {
         user = userRepository.findForUpdate(user.getId()).orElseThrow(() -> new ru.urfu.exchangeProject.exception.customEx.NotFoundException(ru.urfu.exchangeProject.dto.exceptions.ErrorCode.NOT_FOUND_EXCEPTION));
+        entityManager.refresh(user);
         if (user.getStatus() != UserStatus.FROZEN) {
             throw new UserConflictException();
         }

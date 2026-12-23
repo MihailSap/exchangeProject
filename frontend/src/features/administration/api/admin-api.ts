@@ -1,6 +1,6 @@
 import { parseCategories, parseModerationPage, parseUsersPage } from "../model/contracts";
 
-import type { CategoryInput } from "../model/contracts";
+import type { AdminUser, CategoryInput } from "../model/contracts";
 
 import { clearCategoryCache } from "@/src/entities/category";
 import { invalidateLotCategories, invalidateLots } from "@/src/entities/lot";
@@ -46,6 +46,15 @@ export async function setUserFrozen(id: number, frozen: boolean, reason: string)
     fallbackMessage: frozen
       ? "Не удалось заморозить пользователя"
       : "Не удалось разморозить пользователя",
+  });
+}
+
+export async function setUserRole(id: number, role: AdminUser["role"]) {
+  await apiRequest(`/admin/users/${id}/role`, {
+    method: "PATCH",
+    body: { role },
+    authenticated: true,
+    fallbackMessage: "Не удалось изменить роль пользователя",
   });
 }
 export async function getAdminCategories() {

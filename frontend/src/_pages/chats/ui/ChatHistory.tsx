@@ -7,6 +7,7 @@ import { chatDay, chatTime } from "../model/chat-time";
 import type { Chat, ChatPhoto } from "@/src/entities/chat";
 
 import { ReportButton } from "@/src/features/report";
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Icon } from "@/src/shared/ui/icon";
 
 export function ChatHistory({ chat, messageId, hasMore, onOlder, hasNewer, onNewer, mobileOpen, onRead }: { chat: Chat; messageId?: string; hasMore?: boolean; onOlder?: () => Promise<void>; hasNewer?: boolean; onNewer?: () => Promise<void>; mobileOpen: boolean; onRead: (ids: string[]) => Promise<boolean> }) {
@@ -162,9 +163,7 @@ export function ChatHistory({ chat, messageId, hasMore, onOlder, hasNewer, onNew
           );
         }) : (
           <div className={styles.threadEmpty}>
-            <Icon name="chat" />
-            <strong>Начните переписку</strong>
-            <p>Задайте вопрос о лоте или договоритесь об обмене.</p>
+            <EmptyState compact title="Начните переписку" description="Задайте вопрос о лоте или договоритесь об обмене." icon="chat" />
           </div>
         )}
         {hasNewer && <button className={styles.secondary} type="button" onClick={() => void onNewer?.()}>Загрузить следующие</button>}

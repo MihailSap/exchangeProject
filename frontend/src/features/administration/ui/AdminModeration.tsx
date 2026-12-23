@@ -11,6 +11,7 @@ import type { Lot } from "@/src/entities/lot";
 
 import { ApiError } from "@/src/shared/api/client";
 import { AssetImage } from "@/src/shared/ui/asset-image";
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Loading } from "@/src/shared/ui/loading";
 
 type Props = { active: boolean; onDenied: (error: unknown) => boolean };
@@ -69,7 +70,7 @@ export function AdminModeration({ active, onDenied }: Props) {
           <p>{error}</p>
           <button type="button" className={styles.secondary} onClick={() => setAttempt((value) => value + 1)}>Повторить загрузку</button>
         </div>
-      ) : result && (result.content.length === 0 ? <p className={styles.state}>Нет лотов на модерации</p> : (
+      ) : result && (result.content.length === 0 ? <EmptyState title="Нет лотов на модерации" icon="shield" /> : (
         <>
           <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="Таблица лотов на модерации">
             <table className={styles.table}>

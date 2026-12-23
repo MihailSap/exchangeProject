@@ -4,14 +4,22 @@ import type { ExchangeLotItem } from "../model/offer-lot";
 import type { OfferLotPreview } from "@/src/entities/offer";
 
 import { CatalogLotCard } from "@/src/entities/lot/ui";
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Icon } from "@/src/shared/ui/icon";
 
 export function ExchangeLot({ lot, eager, href }: { lot: ExchangeLotItem; eager?: boolean; href?: string }) {
   return <CatalogLotCard item={lot} exchange eager={eager} href={href} />;
 }
 
-export function ExchangeLots({ lots, onRemove, lotHref }: { lots: ExchangeLotItem[]; onRemove?: (id: string) => void; lotHref?: (id: string) => string }) {
-  if (!lots.length) return <p className={styles.empty}>Выберите лоты, которые хотите предложить.</p>;
+export function ExchangeLots({ lots, onRemove, lotHref, onAdd, addDisabled }: { lots: ExchangeLotItem[]; onRemove?: (id: string) => void; lotHref?: (id: string) => string; onAdd?: () => void; addDisabled?: boolean }) {
+  if (!lots.length) return (
+    <EmptyState
+      compact
+      title="Выберите лоты, которые хотите предложить."
+      icon="lots"
+      action={onAdd ? { label: "Добавить лот", onClick: onAdd, disabled: addDisabled } : undefined}
+    />
+  );
 
   return (
     <div className={styles.lotGrid}>

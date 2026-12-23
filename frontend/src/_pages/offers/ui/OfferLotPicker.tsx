@@ -10,6 +10,7 @@ import type { Lot } from "@/src/entities/lot";
 import { getLotList } from "@/src/entities/lot";
 import { useOfferFeedback } from "@/src/features/offer-flow";
 import { AssetImage } from "@/src/shared/ui/asset-image";
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Icon } from "@/src/shared/ui/icon";
 import { Loading } from "@/src/shared/ui/loading";
 import { Modal } from "@/src/shared/ui/modal";
@@ -52,6 +53,12 @@ export function OfferLotPicker({ viewerId, chosen, onSelect, onClose }: {
 
   const available = state.lots.filter(({ id }) => !chosen.includes(id));
 
+  function loadMore() {
+    setState({ ...state, loading: true, error: "" });
+    if (state.error) setRetry((value) => value + 1);
+    else setPage((value) => value + 1);
+  }
+
   return (
     <Modal title="Выберите свой лот" onClose={onClose}>
       {available.length > 0 && (
@@ -76,17 +83,15 @@ export function OfferLotPicker({ viewerId, chosen, onSelect, onClose }: {
       )}
       {state.loading && <Loading label="Загружаем ваши лоты…" />}
       {state.error && <p className={styles.empty} role="status">{state.error}</p>}
-      {!state.loading && !state.error && !available.length && <p className={styles.empty}>Нет доступных лотов для выбора.</p>}
-      {(state.error || state.hasMore) && (
+      {!state.loading && !state.error && !available.length && (
+        <EmptyState compact title="Нет доступных лотов для выбора." icon="lots" action={state.hasMore ? { label: "Загрузить ещё", onClick: loadMore } : undefined} />
+      )}
+      {(state.error || (state.hasMore && available.length > 0)) && (
         <button
           className={styles.secondary}
           type="button"
           disabled={state.loading}
-          onClick={() => {
-            setState({ ...state, loading: true, error: "" });
-            if (state.error) setRetry((value) => value + 1);
-            else setPage((value) => value + 1);
-          }}
+          onClick={loadMore}
         >
           {state.error ? "Повторить" : "Загрузить ещё"}
         </button>

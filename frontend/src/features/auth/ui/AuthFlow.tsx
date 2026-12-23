@@ -75,7 +75,7 @@ function FormField({
       <label className={styles.label} htmlFor={name}>
         {label}
       </label>
-      <div className={`${styles.inputWrap} ${error ? styles.invalid : ""}`}>
+      <div className={`${styles.inputWrap} ${error ? styles.invalid : ""}`} data-field-control>
         <input
           id={name}
           name={name}

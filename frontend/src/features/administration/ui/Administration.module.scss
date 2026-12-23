@@ -319,6 +319,13 @@
   flex-shrink: 0;
 }
 
+.userActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 420px;
+}
+
 .iconDanger,
 .iconButton {
   padding: 11px;
@@ -549,6 +556,49 @@
 .statusControl [role="combobox"] {
   min-height: 44px;
   border-color: var(--color-border);
+}
+
+.dateField {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 272px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.dateField input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-input);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  transition:
+    background-color 500ms ease,
+    color 500ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.dateField input:hover {
+  border-color: var(--field-focus-color);
+}
+
+.dateField input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .dateField {
+    flex-basis: 100%;
+  }
 }
 
 .lotThumb {

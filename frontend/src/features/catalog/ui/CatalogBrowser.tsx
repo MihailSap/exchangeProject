@@ -21,6 +21,7 @@ import { useCategories } from "@/src/entities/category/client";
 import { CatalogLotCard } from "@/src/entities/lot/ui";
 import { getRegions } from "@/src/entities/profile";
 import { useSession } from "@/src/entities/session";
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Icon } from "@/src/shared/ui/icon";
 import { LoadMore } from "@/src/shared/ui/load-more";
 import { Loading } from "@/src/shared/ui/loading";
@@ -213,20 +214,13 @@ export function CatalogBrowser({
               </div>
             </div>
           ) : items.length === 0 ? (
-            <div className={styles.empty}>
-              <span className={styles.emptyIcon}>
-                <Icon name="search" />
-              </span>
-              <h2>Пока ничего не нашли</h2>
-              <p>Попробуйте другой запрос или расширьте фильтры.</p>
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                onClick={() => navigate({ ...EMPTY_FILTERS, q: "" })}
-              >
-                Сбросить поиск и фильтры
-              </button>
-            </div>
+            <EmptyState
+              heading="h2"
+              title="Пока ничего не нашли"
+              description="Попробуйте другой запрос или расширьте фильтры."
+              icon="search"
+              action={{ label: "Сбросить поиск и фильтры", onClick: () => navigate({ ...EMPTY_FILTERS, q: "" }) }}
+            />
           ) : (
             <>
               <ul className={styles.grid}>

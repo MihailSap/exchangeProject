@@ -28,6 +28,7 @@ import { ReportButton } from "@/src/features/report";
 import { ApiError } from "@/src/shared/api/client";
 import { Avatar } from "@/src/shared/ui/avatar";
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Icon } from "@/src/shared/ui/icon";
 import { Loading } from "@/src/shared/ui/loading";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
@@ -484,11 +485,12 @@ export function ProfilePage({ userId, notFoundContent }: {
                       <Loading label="Загружаем лоты…" />
                     </div>
                   ) : !lotList.error ? (
-                    <div className={own ? `${styles.empty} ${styles.emptyStatus}` : styles.empty}>
-                      <h3>{filter === "all" ? own ? "У вас пока нет лотов" : "У пользователя пока нет лотов" : "Нет лотов с выбранным статусом"}</h3>
-                      {filter === "all" && own && canManage ? (
-                        <Link className={styles.newLot} href="/lots/new">Разместить лот</Link>
-                      ) : null}
+                    <div className={styles.emptyStatus}>
+                      <EmptyState
+                        title={filter === "all" ? own ? "У вас пока нет лотов" : "У пользователя пока нет лотов" : "Нет лотов с выбранным статусом"}
+                        icon="lots"
+                        action={filter !== "all" ? { label: "Все лоты", onClick: () => navigate("lots", "all") } : own && canManage ? { label: "Разместить лот", href: "/lots/new" } : undefined}
+                      />
                     </div>
                   ) : null}
                   {filter !== "COMPLETED" && lotList.error && (

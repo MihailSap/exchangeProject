@@ -38,7 +38,7 @@ export function LotKeywordField({
 
   return (
     <div className={styles.field}>
-      <div className={`${styles.control} ${message ? styles.invalid : ""}`}>
+      <div className={`${styles.control} ${message ? styles.invalid : ""}`} data-field-control>
         {tags.length > 0 && (
           <ul className={styles.tags} aria-label="Добавленные пожелания">
             {tags.map((tag) => (

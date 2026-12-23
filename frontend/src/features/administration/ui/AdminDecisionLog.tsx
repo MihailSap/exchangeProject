@@ -8,6 +8,7 @@ import { getDecisionPage } from "../api/admin-api";
 
 type DecisionEntry = Awaited<ReturnType<typeof getDecisionPage>>["entries"][number];
 
+import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Select } from "@/src/shared/ui/select";
 
 const pageSize = 10;
@@ -49,7 +50,7 @@ export function AdminDecisionLog({ active }: { active: boolean }) {
     };
   }, [active, page, query, action, from, to]);
 
-  const actions = ["Одобрение лота", "Отклонение лота", "Скрытие лота", "Заморозка аккаунта", "Разморозка аккаунта", "Предупреждение пользователя", "Жалоба удовлетворена", "Жалоба отклонена"];
+  const actions = ["Одобрение лота", "Отклонение лота", "Скрытие лота", "Заморозка аккаунта", "Разморозка аккаунта", "Предупреждение пользователя", "Назначение администратора", "Снятие прав администратора", "Жалоба удовлетворена", "Жалоба отклонена"];
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const current = page;
 
@@ -94,9 +95,9 @@ export function AdminDecisionLog({ active }: { active: boolean }) {
           />
         </div>
       </div>
-      <div className={styles.statusFilter}>
-        <label>
-          С
+      <div className={styles.statusFilter} role="group" aria-label="Период журнала решений">
+        <label className={styles.dateField}>
+          <span>С</span>
           <input
             type="date"
             value={from}
@@ -106,8 +107,8 @@ export function AdminDecisionLog({ active }: { active: boolean }) {
             }}
           />
         </label>
-        <label>
-          По
+        <label className={styles.dateField}>
+          <span>По</span>
           <input
             type="date"
             value={to}
@@ -142,7 +143,19 @@ export function AdminDecisionLog({ active }: { active: boolean }) {
             </tbody>
           </table>
         </div>
-      ) : <p className={styles.state}>Решений пока нет.</p>}
+      ) : (
+        <EmptyState
+          title="Решений пока нет."
+          icon="shield"
+          action={query || action || from || to ? { label: "Сбросить поиск и фильтры", onClick: () => {
+            setQuery("");
+            setAction("");
+            setFrom("");
+            setTo("");
+            setPage(0);
+          } } : undefined}
+        />
+      )}
       {pages > 1 && (
         <nav className={styles.pagination} aria-label="Страницы журнала">
           <button type="button" className={styles.secondary} disabled={!current} onClick={() => setPage(current - 1)}>Назад</button>

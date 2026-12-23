@@ -53,7 +53,7 @@ export function AdminPage() {
       const profile = await updateSessionProfile();
       if (!current) return;
 
-      if (profile.status !== "ACTIVE" || profile.role !== "ADMIN") {
+      if (profile.status !== "ACTIVE" || profile.role !== "ADMIN" || !profile.emailConfirmed) {
         router.replace("/");
 
         return;
@@ -69,9 +69,16 @@ export function AdminPage() {
     return () => {
       current = false;
     };
-  }, [ready, user?.id, user?.status, user?.role, attempt, router, onDenied]);
+  }, [ready, user?.id, user?.status, user?.role, user?.emailConfirmed, attempt, router, onDenied]);
+
+  useEffect(() => {
+    if (verified && user?.id === verified.id && (user.role !== "ADMIN" || user.status !== "ACTIVE" || !user.emailConfirmed)) {
+      router.replace("/");
+    }
+  }, [verified, user, router]);
+
   const allowed =
-    ready && user?.id === verified?.id && user?.role === "ADMIN" && user.status === "ACTIVE";
+    ready && user?.id === verified?.id && user?.role === "ADMIN" && user.status === "ACTIVE" && user.emailConfirmed;
 
   return (
     <div className="sitePage">

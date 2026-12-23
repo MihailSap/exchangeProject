@@ -1,0 +1,267 @@
+[
+  {
+    "name": "Электроника и техника",
+    "slug": "electronics",
+    "parent": null
+  },
+  {
+    "name": "Одежда, обувь и аксессуары",
+    "slug": "clothing-footwear-and-accessories",
+    "parent": null
+  },
+  {
+    "name": "Дом, хобби и отдых",
+    "slug": "home-hobbies-and-leisure",
+    "parent": null
+  },
+  {
+    "name": "Смартфоны и гаджеты",
+    "slug": "phones-and-gadgets",
+    "parent": "electronics"
+  },
+  {
+    "name": "Компьютеры и комплектующие",
+    "slug": "computers-and-parts",
+    "parent": "electronics"
+  },
+  {
+    "name": "Аудио и видео",
+    "slug": "audio-and-video",
+    "parent": "electronics"
+  },
+  {
+    "name": "Игры и консоли",
+    "slug": "games-and-consoles",
+    "parent": "electronics"
+  },
+  {
+    "name": "Мужская одежда",
+    "slug": "mens-clothing",
+    "parent": "clothing-footwear-and-accessories"
+  },
+  {
+    "name": "Женская одежда",
+    "slug": "womens-clothing",
+    "parent": "clothing-footwear-and-accessories"
+  },
+  {
+    "name": "Обувь",
+    "slug": "footwear",
+    "parent": "clothing-footwear-and-accessories"
+  },
+  {
+    "name": "Аксессуары",
+    "slug": "accessories",
+    "parent": "clothing-footwear-and-accessories"
+  },
+  {
+    "name": "Мебель и интерьер",
+    "slug": "furniture-and-interior",
+    "parent": "home-hobbies-and-leisure"
+  },
+  {
+    "name": "Бытовая техника",
+    "slug": "home-appliances",
+    "parent": "home-hobbies-and-leisure"
+  },
+  {
+    "name": "Спорт и активный отдых",
+    "slug": "sports-and-outdoors",
+    "parent": "home-hobbies-and-leisure"
+  },
+  {
+    "name": "Хобби и развлечения",
+    "slug": "hobbies-and-entertainment",
+    "parent": "home-hobbies-and-leisure"
+  },
+  {
+    "name": "Смартфоны",
+    "slug": "smartphones",
+    "parent": "phones-and-gadgets"
+  },
+  {
+    "name": "Планшеты",
+    "slug": "tablets",
+    "parent": "phones-and-gadgets"
+  },
+  {
+    "name": "Умные часы и браслеты",
+    "slug": "smartwatches-and-bands",
+    "parent": "phones-and-gadgets"
+  },
+  {
+    "name": "Ноутбуки",
+    "slug": "laptops",
+    "parent": "computers-and-parts"
+  },
+  {
+    "name": "Настольные компьютеры",
+    "slug": "desktop-computers",
+    "parent": "computers-and-parts"
+  },
+  {
+    "name": "Комплектующие",
+    "slug": "computer-parts",
+    "parent": "computers-and-parts"
+  },
+  {
+    "name": "Наушники",
+    "slug": "headphones",
+    "parent": "audio-and-video"
+  },
+  {
+    "name": "Колонки",
+    "slug": "speakers",
+    "parent": "audio-and-video"
+  },
+  {
+    "name": "Телевизоры",
+    "slug": "televisions",
+    "parent": "audio-and-video"
+  },
+  {
+    "name": "Игровые приставки",
+    "slug": "game-consoles",
+    "parent": "games-and-consoles"
+  },
+  {
+    "name": "Видеоигры",
+    "slug": "video-games",
+    "parent": "games-and-consoles"
+  },
+  {
+    "name": "Аксессуары для консолей",
+    "slug": "console-accessories",
+    "parent": "games-and-consoles"
+  },
+  {
+    "name": "Футболки и рубашки",
+    "slug": "tshirts-and-shirts",
+    "parent": "mens-clothing"
+  },
+  {
+    "name": "Толстовки и свитеры",
+    "slug": "hoodies-and-sweaters",
+    "parent": "mens-clothing"
+  },
+  {
+    "name": "Куртки и пальто",
+    "slug": "jackets-and-coats",
+    "parent": "mens-clothing"
+  },
+  {
+    "name": "Платья и юбки",
+    "slug": "dresses-and-skirts",
+    "parent": "womens-clothing"
+  },
+  {
+    "name": "Блузки и топы",
+    "slug": "blouses-and-tops",
+    "parent": "womens-clothing"
+  },
+  {
+    "name": "Верхняя одежда",
+    "slug": "outerwear",
+    "parent": "womens-clothing"
+  },
+  {
+    "name": "Кроссовки",
+    "slug": "sneakers",
+    "parent": "footwear"
+  },
+  {
+    "name": "Ботинки",
+    "slug": "boots",
+    "parent": "footwear"
+  },
+  {
+    "name": "Туфли",
+    "slug": "shoes",
+    "parent": "footwear"
+  },
+  {
+    "name": "Рюкзаки и сумки",
+    "slug": "backpacks-and-bags",
+    "parent": "accessories"
+  },
+  {
+    "name": "Часы",
+    "slug": "watches",
+    "parent": "accessories"
+  },
+  {
+    "name": "Украшения",
+    "slug": "jewelry",
+    "parent": "accessories"
+  },
+  {
+    "name": "Столы и стулья",
+    "slug": "tables-and-chairs",
+    "parent": "furniture-and-interior"
+  },
+  {
+    "name": "Шкафы и полки",
+    "slug": "cabinets-and-shelves",
+    "parent": "furniture-and-interior"
+  },
+  {
+    "name": "Декор и освещение",
+    "slug": "decor-and-lighting",
+    "parent": "furniture-and-interior"
+  },
+  {
+    "name": "Кухонная техника",
+    "slug": "kitchen-appliances",
+    "parent": "home-appliances"
+  },
+  {
+    "name": "Техника для уборки",
+    "slug": "cleaning-appliances",
+    "parent": "home-appliances"
+  },
+  {
+    "name": "Климатическая техника",
+    "slug": "climate-appliances",
+    "parent": "home-appliances"
+  },
+  {
+    "name": "Велосипеды и самокаты",
+    "slug": "bicycles-and-scooters",
+    "parent": "sports-and-outdoors"
+  },
+  {
+    "name": "Спортивный инвентарь",
+    "slug": "sports-equipment",
+    "parent": "sports-and-outdoors"
+  },
+  {
+    "name": "Туристическое снаряжение",
+    "slug": "camping-gear",
+    "parent": "sports-and-outdoors"
+  },
+  {
+    "name": "Настольные игры",
+    "slug": "board-games",
+    "parent": "hobbies-and-entertainment"
+  },
+  {
+    "name": "Книги и комиксы",
+    "slug": "books-and-comics",
+    "parent": "hobbies-and-entertainment"
+  },
+  {
+    "name": "Музыкальные инструменты",
+    "slug": "musical-instruments",
+    "parent": "hobbies-and-entertainment"
+  },
+  {
+    "name": "Игровые ноутбуки",
+    "slug": "gaming-laptops",
+    "parent": "laptops"
+  },
+  {
+    "name": "Рабочие ноутбуки",
+    "slug": "working-laptops",
+    "parent": "laptops"
+  }
+]

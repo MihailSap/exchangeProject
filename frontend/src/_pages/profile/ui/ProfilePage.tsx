@@ -30,6 +30,7 @@ import { Avatar } from "@/src/shared/ui/avatar";
 import { Breadcrumbs } from "@/src/shared/ui/breadcrumbs";
 import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Icon } from "@/src/shared/ui/icon";
+import { LoadMore } from "@/src/shared/ui/load-more";
 import { Loading } from "@/src/shared/ui/loading";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
 import { OfferFeed } from "@/src/widgets/offer-list";
@@ -471,14 +472,10 @@ export function ProfilePage({ userId, notFoundContent }: {
                             onAction={onAction}
                           />
                         ))}
+                        {!lotList.error && lotList.hasMore && (
+                          <LoadMore busy={lotsLoading} onClick={lotList.loadMore} />
+                        )}
                       </div>
-                      {!lotList.error && lotList.hasMore && (
-                        <div className={styles.empty}>
-                          {lotsLoading ? <Loading compact label="Загружаем лоты…" /> : (
-                            <button type="button" onClick={lotList.loadMore}>Загрузить ещё</button>
-                          )}
-                        </div>
-                      )}
                     </>
                   ) : lotsLoading ? (
                     <div className={styles.loading} aria-live="polite">

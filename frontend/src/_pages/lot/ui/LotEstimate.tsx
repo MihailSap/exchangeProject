@@ -21,18 +21,6 @@ const sourceLabels = {
   INSUFFICIENT: "Недостаточно данных",
 } as const;
 
-function estimateStatus(result: LotEstimateResult): string {
-  if (result.aiStatus === "UNCONFIGURED") return "ИИ-оценка пока не подключена. Использованы доступные данные сервиса.";
-
-  if (result.aiStatus === "UNAVAILABLE") return "ИИ-сервис временно недоступен. Использованы доступные данные сервиса.";
-
-  if (result.searchStatus === "UNAVAILABLE") return "Не удалось получить данные рыночного поиска.";
-
-  if (result.searchStatus === "NO_VERIFIED_RESULTS") return "Рыночный поиск не нашёл аналогов с подтверждённой ценой.";
-
-  return "";
-}
-
 export function LotEstimate({ price, input, enabled, disabled, onApply }: {
   price: number;
   input: LotEstimateInput;
@@ -63,8 +51,9 @@ export function LotEstimate({ price, input, enabled, disabled, onApply }: {
       if (controller.signal.aborted) return;
 
       const message = failure instanceof Error ? failure.message : "Не удалось получить оценку стоимости.";
-      setError(message);
-      notify({ kind: "error", title: message });
+      setError("Не удалось провести оценку. Попробуйте позже.");
+      if (failure instanceof ApiError && failure.status === 429) notify({ kind: "error", title: message });
+
       if (failure instanceof ApiError && failure.status === 401) window.location.assign("/login");
 
       if (failure instanceof ApiError && failure.status === 403) window.location.assign("/");
@@ -78,7 +67,6 @@ export function LotEstimate({ price, input, enabled, disabled, onApply }: {
 
   const estimate = result && result.recommended !== null ? result : null;
   const hasPrice = Number.isFinite(price) && price > 0;
-  const status = result ? estimateStatus(result) : "";
   const style: EstimateStyle = { "--price-position": `${estimate && hasPrice ? pricePosition(price, estimate) : 50}%` };
 
   return (
@@ -91,14 +79,24 @@ export function LotEstimate({ price, input, enabled, disabled, onApply }: {
         <h2 id="lot-estimate-heading">ИИ-оценка</h2>
       </div>
       <div className={styles.body}>
-        {loading ? <p className={styles.notice} role="status">Анализируем лот и ищем аналоги. Это может занять больше минуты.</p> : error ? <p className={styles.notice} role="status">{error}</p> : result ? (
+        {loading ? (
+          <div className={styles.loading} role="status">
+            <span className={styles.loadingOrb} aria-hidden="true">
+              <span className={styles.loadingCore}>
+                <span className={styles.loadingSpark} />
+              </span>
+            </span>
+            <strong>Анализируем лот…</strong>
+            <p>Ищем аналоги и рыночные цены. Это может занять больше минуты.</p>
+          </div>
+        ) : error ? <p className={styles.notice} role="status">{error}</p> : result ? (
           <>
-            <p className={styles.caption}>{result.aiStatus === "USED" && "ИИ-анализ · "}{sourceLabels[result.source]}</p>
             {estimate ? (
               <>
+                <p className={styles.caption}>{sourceLabels[estimate.source]}{estimate.sampleCount < 3 ? " · Предварительная оценка" : ""}</p>
                 <strong className={styles.price}>{format(estimate.recommended)} ₽</strong>
-                <p className={styles.rangeText}>Рыночный диапазон {format(estimate.minimum)} – {format(estimate.maximum)} ₽</p>
-                {hasPrice && (
+                {estimate.minimum !== estimate.maximum && <p className={styles.rangeText}>Рыночный диапазон {format(estimate.minimum)} – {format(estimate.maximum)} ₽</p>}
+                {hasPrice && estimate.minimum !== estimate.maximum && (
                   <>
                     <div className={styles.range} style={style} role="img" aria-label={`Ваша оценка ${format(price)} рублей. Рыночный диапазон от ${format(estimate.minimum)} до ${format(estimate.maximum)} рублей.`}>
                       <span className={styles.track} />
@@ -115,37 +113,29 @@ export function LotEstimate({ price, input, enabled, disabled, onApply }: {
                 <button type="button" className={styles.primary} disabled={disabled || estimate.recommended === price} onClick={() => onApply(estimate.recommended)}>
                   {estimate.recommended === price ? "Рекомендация принята" : "Применить стоимость"}
                 </button>
+                {estimate.externalSources.length > 0 && (
+                  <details className={styles.details}>
+                    <summary>Рыночные источники ({estimate.externalSources.length})</summary>
+                    <ul className={styles.sources}>
+                      {estimate.externalSources.map((source) => (
+                        <li key={source.url}>
+                          <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>
+                          <span>{format(source.price)} ₽</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </>
-            ) : <p className={styles.notice}>{result.explanation}</p>}
-            {status && <p className={styles.notice} role="status">{status}</p>}
-            <div className={styles.details}>
-              {result.product && <strong>{result.product}</strong>}
-              {result.characteristics.length > 0 && <p>{result.characteristics.join(" · ")}</p>}
-              {result.condition && <p>{result.condition}</p>}
-              <p>Лоты сервиса: {result.internalSampleCount} · Рыночные предложения: {result.externalSampleCount}</p>
-              {estimate && <p>{result.explanation}</p>}
-              {result.externalSources.length > 0 && (
-                <details>
-                  <summary>Рыночные источники ({result.externalSources.length})</summary>
-                  <ul className={styles.sources}>
-                    {result.externalSources.map((source) => (
-                      <li key={source.url}>
-                        <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>
-                        <span>{format(source.price)} ₽</span>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </div>
+            ) : <p className={styles.notice} role="status">{result.searchStatus === "UNAVAILABLE" || result.aiStatus === "UNAVAILABLE" || result.aiStatus === "UNCONFIGURED" ? "Не удалось провести оценку. Попробуйте позже или укажите собственную цену." : "Не удалось провести оценку. Недостаточно данных. Укажите собственную цену."}</p>}
+
           </>
         ) : <p className={styles.notice}>{enabled ? "Узнайте рекомендуемую стоимость по похожим лотам и актуальным предложениям." : "Заполните основные данные лота и добавьте фотографии."}</p>}
         {!loading && (
-          <button type="button" className={result ? styles.secondary : styles.primary} disabled={!enabled || disabled} onClick={() => void load()}>
+          <button type="button" className={`${result ? styles.secondary : styles.primary} ${styles.estimateAction}`} disabled={!enabled || disabled} onClick={() => void load()}>
             {result ? "Повторить оценку" : error ? "Повторить попытку" : "Получить ИИ-оценку"}
           </button>
         )}
-        <p className={styles.disclaimer}>Для анализа в ИИ-сервис передаются описание и до трёх фотографий. При недостатке аналогов выполняется поиск в интернете. Итоговую стоимость указываете вы.</p>
       </div>
     </section>
   );

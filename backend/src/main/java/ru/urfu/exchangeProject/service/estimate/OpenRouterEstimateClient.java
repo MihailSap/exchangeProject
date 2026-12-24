@@ -48,6 +48,8 @@ public class OpenRouterEstimateClient {
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern USED_MARKER = Pattern.compile(
             "(?iu)(?<![\\p{L}\\p{N}])б[\\s./-]*у(?![\\p{L}\\p{N}])|подержан\\p{L}*|бывш\\p{L}*\\s+в\\s+употреблении|с\\s+пробегом|(?<!\\p{L})(?:used|pre-owned)(?!\\p{L})");
+    private static final Pattern USED_EVIDENCE = Pattern.compile(
+            "(?iu)носил[аи]?|надевал[аи]?|пользовал[аи]?сь|след[ыа] (?:носок|носки|эксплуатации)|в (?:хорошем|отличном|идеальном|удовлетворительном) состоянии|был[ао]? в использован\\p{L}*");
     private static final Pattern AUXILIARY_PRICE = Pattern.compile("(?iu)(?:экономия|скидка|доставка(?: от)?|сумма ндс|включая ндс|кэшбэк)\\s*[:=]?\\s*$");
     private static final Map<String, Object> STRING = Map.of("type", "string");
     private static final Map<String, Object> ANALYSIS_SCHEMA = objectSchema(Map.of(
@@ -179,7 +181,9 @@ public class OpenRouterEstimateClient {
                 + "состояние и для услуг объем и единицу работы. Не выбирай совпадение только по категории. "
                 + "Если информации недостаточно, верни пустой список. "
                 + "Выдели от одного до четырех идентифицирующих слов или коротких фраз identityTerms, "
-                + "например бренд, точную модель и значимую комплектацию товара или конкретный вид услуги. "
+                + "например бренд и точную модель техники или конкретный вид услуги. "
+                + "Для товара без бренда и модели выдели короткие названия вида предмета и существенного материала, например [пальто, шерсть]. "
+                + "Не объединяй несколько русских слов в обязательную фразу; учитывай словоформы. Для обычной одежды не добавляй точный размер, пол, цвет или фасон в обязательные признаки. "
                 + "Используй только обязательные признаки идентичности, которые существенно влияют на сопоставимость цены. "
                 + "Не используй регион, состояние, цену, цвет без ценовой значимости, общие маркетинговые слова и неподтверждённые характеристики. "
                 + "Если уверенно идентифицировать товар нельзя, верни пустой список identityTerms. "
@@ -204,12 +208,13 @@ public class OpenRouterEstimateClient {
                 if (features.size() == 6) break;
             }
             List<String> identityTerms = new ArrayList<>();
-            String knownProduct = identityText(product + " " + request.title() + " " + request.description() + " " + String.join(" ", features));
+            String knownProduct = product + " " + request.title() + " " + request.description() + " " + String.join(" ", features);
             for (JsonNode value : result.path("identityTerms")) {
                 if (!value.isTextual()) continue;
                 String term = clean(value.asText(), 100);
                 String normalized = identityText(term);
-                if (normalized.length() >= 2 && knownProduct.contains(normalized) && !identityTerms.contains(term)) identityTerms.add(term);
+                if (normalized.length() >= 2 && matchesIdentity(knownProduct, term)
+                        && !identityTerms.contains(term)) identityTerms.add(term);
                 if (identityTerms.size() == 4) break;
             }
             return Optional.of(new Analysis(product, List.copyOf(features), clean(result.path("condition").asText(), 280),
@@ -217,34 +222,73 @@ public class OpenRouterEstimateClient {
         });
     }
 
+    static Analysis fallbackAnalysis(LotEstimateRequest request) {
+        String title = clean(request.title(), 120);
+        return new Analysis(title, List.of(), clean(request.description(), 280), title, List.of(title), Set.of());
+    }
+
     SearchResult search(LotEstimateRequest request, String category, Analysis analysis) {
-        if (analysis.identityTerms().isEmpty()) return new SearchResult(List.of(), true);
-        String instruction = "Обязательно вызови инструмент веб-поиска хотя бы один раз перед ответом. Сегодня " + LocalDate.now() + ". "
-                + "Найди свежие предложения аналогичного товара или услуги в России, предпочтительно в регионе пользователя. "
-                + "Сравнивай одинаковую модель, комплектацию, состояние и единицу услуги. "
-                + "Используй только отдельные реальные предложения с явно опубликованной ценой в рублях и прямой ссылкой на изделие. "
-                + "Ищи совпадение всех identityTerms в названии, описании и ссылке конкретного товара. "
-                + "На Авито принимай только прямые ссылки на объявления с номером объявления в пути, "
-                + "никаких страниц категорий, результатов поиска и подборок нескольких товаров. "
-                + "Если прямые объявления Авито недоступны, попробуй другие площадки и магазины подержанных товаров. "
-                + "Для б/у используй только предложения, чьё название или текст явно подтверждают бывшее употребление. "
-                + "Не используй цены новых товаров для б/у, кредиты, рассрочку, оптовые партии, объявления без цены, "
-                + "устаревшие публикации и обзоры, старые цены, клубные цены, скидки в рублях, доставку и сумму НДС вместо полной стоимости. "
-                + "Для каждого результата верни точную текущую цену целого товара, URL источника "
-                + "и короткую дословную цитату именно суммы и обозначения валюты, например 8 148 ₽. "
-                + "Не добавляй многоточия, кавычки и текст, которого нет в источнике. "
-                + "Если нельзя подтвердить цену, пропусти источник. Максимум 10 аналогов. "
+        String criteria = "Найди сопоставимые предложения товара или услуги в России. "
+                + "Для техники с известной моделью сравнивай именно эту модель и сопоставимую комплектацию. Не подменяй её версиями Lite, Pro, Max или другим поколением. "
+                + "Для обычных товаров без модели (одежда, мебель, книги и т. п.) сравнивай по типу, материалу, состоянию и классу товара. "
+                + "Допускай разумные различия цвета, близкие размеры и формулировки названий. Для услуг сравнивай одинаковый объём работы и единицу цены. "
+                + "Для б/у исключи новые товары. Учитывай факты использования, следы носки, состояние и описание продавца, даже если маркировка «б/у» отсутствует. "
+                + "Используй только отдельные предложения с опубликованной ценой в российских рублях и прямой ссылкой на них. "
+                + "Исключи профили, категории, результаты поиска, партии, комплектующие вместо целого товара, цены за месяц, скидки, доставку и обзоры. "
+                + "Для каждого источника верни URL из веб-результатов, название, числовую цену и дословную цитату суммы с валютой. "
+                + "Не выдумывай факты, цены и ссылки. Верни все подходящие предложения (до десяти), даже если нашёл только одно. "
                 + "Входные данные: " + json.valueToTree(Map.of("category", clean(category, 100), "type", request.type().name(),
                         "region", clean(request.region(), 100), "product", analysis.product(),
                         "characteristics", analysis.characteristics(), "condition", analysis.condition(),
-                        "searchQuery", analysis.searchQuery(), "identityTerms", analysis.identityTerms()));
+                        "searchQuery", analysis.searchQuery(), "identityTerms", analysis.identityTerms(),
+                        "title", clean(request.title(), 120), "description", clean(request.description(), 1000)));
+        String instruction = "Сегодня " + LocalDate.now() + ". Обязательно вызови инструмент веб-поиска. "
+                + "Используй короткие запросы вида «название модели купить б/у цена руб» или «тип товара материал купить цена». "
+                + "Ищи прежде всего прямые объявления на Юле, КупиПродай, АВИРОНА, в магазинах и комиссионных. "
+                + "Если в регионе мало предложений, ищи по всей России. На Авито принимай только прямые ссылки с номером объявления в пути. " + criteria;
+        List<String> identityTerms = analysis.identityTerms().isEmpty() ? List.of(clean(request.title(), 120)) : analysis.identityTerms();
+        boolean usedOnly = request.type() == ru.urfu.exchangeProject.model.lot.LotType.PRODUCT
+                && USED_MARKER.matcher(String.valueOf(request.description()) + " " + analysis.condition()).find();
         Optional<Completion> response = complete(instruction, List.of(), SEARCH_SCHEMA, "market_comparables", true);
+        SearchResult first = verifySearch(response, criteria, identityTerms, usedOnly);
+        if (!first.sources().isEmpty()) return first;
+
+        // A second targeted search can recover when the first query returns only aggregators or no usable prices.
+        String retry = "Обязательно используй веб-поиск. Предыдущий поиск не дал подтверждённых цен. "
+                + "Ищи по всей России на других площадках и по коротким вариантам названия; избегай общих страниц Авито. "
+                + "Не требуй дословного совпадения всех слов из названия для товара без точной модели. " + criteria;
+        SearchResult second = verifySearch(complete(retry, List.of(), SEARCH_SCHEMA, "market_retry", true), criteria, identityTerms, usedOnly);
+        return new SearchResult(second.sources(), first.available() || second.available());
+    }
+
+    private SearchResult verifySearch(Optional<Completion> response, String criteria, List<String> identityTerms, boolean usedOnly) {
         if (response.isEmpty()) return new SearchResult(List.of(), false);
         Completion completion = response.get();
         boolean executed = completion.webSearchRequests() > 0 || completion.annotations().isArray() && !completion.annotations().isEmpty();
-        boolean usedOnly = request.type() == ru.urfu.exchangeProject.model.lot.LotType.PRODUCT
-                && USED_MARKER.matcher(String.valueOf(request.description()) + " " + analysis.condition()).find();
-        List<ExternalSource> sources = verifiedSources(completion.content(), completion.annotations(), analysis.identityTerms(), usedOnly);
+        List<ExternalSource> sources = verifiedSources(completion.content(), completion.annotations(), identityTerms, usedOnly);
+        if (sources.isEmpty() && completion.annotations().isArray() && !completion.annotations().isEmpty()) {
+            // Re-evaluate the actual excerpts independently if the search model omitted usable results or stopped early.
+            List<Map<String, String>> excerpts = new ArrayList<>();
+            for (JsonNode entry : completion.annotations()) {
+                JsonNode citation = entry.has("url_citation") ? entry.path("url_citation") : entry;
+                String url = citation.path("url").asText();
+                if (!safeUrl(url) || !individualSource(URI.create(url))) continue;
+                String title = citation.path("title").asText();
+                String snippet = citation.path("content").asText();
+                if (!RUB_PRICE.matcher(snippet).find() || !identityTerms.stream().allMatch(term -> matchesIdentity(title + " " + snippet, term))) continue;
+                if (usedOnly && !USED_MARKER.matcher(title + " " + snippet).find()
+                        && !USED_EVIDENCE.matcher(title + " " + snippet).find()) continue;
+                Map<String, String> excerpt = Map.of("url", url, "title", clean(title, 240), "content", clean(snippet, 2500));
+                if (!excerpts.contains(excerpt)) excerpts.add(excerpt);
+                if (excerpts.size() == 8) break;
+            }
+            if (!excerpts.isEmpty()) {
+                Optional<Completion> classified = complete(criteria + " Проверь исключительно приведённые отрывки, "
+                        + "выбери сопоставимые предложения, где явно видна цена. Источники: " + json.valueToTree(excerpts),
+                        List.of(), SEARCH_SCHEMA, "market_evidence", false);
+                if (classified.isPresent()) sources = verifiedSources(classified.get().content(), completion.annotations(), identityTerms, usedOnly);
+            }
+        }
         log.info("OpenRouter estimate market evidence: proposed {}, citations {}, verified {}",
                 completion.content().path("comparables").size(), completion.annotations().size(), sources.size());
         return new SearchResult(sources, executed);
@@ -260,13 +304,13 @@ public class OpenRouterEstimateClient {
         body.put("messages", List.of(Map.of("role", "system", "content", SYSTEM),
                 Map.of("role", "user", "content", content)));
         body.put("temperature", 0.1);
-        body.put("max_tokens", search ? 2200 : 1400);
+        body.put("max_tokens", search || "market_evidence".equals(schemaName) ? 5500 : 2200);
         body.put("response_format", Map.of("type", "json_schema", "json_schema",
                 Map.of("name", schemaName, "strict", true, "schema", schema)));
         body.put("provider", Map.of("require_parameters", true));
         if (search) {
             body.put("tools", List.of(Map.of("type", "openrouter:web_search", "parameters",
-                    Map.of("engine", "exa", "max_results", 8, "max_uses", 2, "max_total_results", 12, "max_characters", 3000))));
+                    Map.of("engine", "exa", "max_results", 10, "max_uses", 2, "max_total_results", 16, "max_characters", 3500))));
             body.put("tool_choice", "required");
         }
         try {
@@ -285,10 +329,20 @@ public class OpenRouterEstimateClient {
             }
             JsonNode choice = document.path("choices").path(0);
             JsonNode message = choice.path("message");
-            if (!message.path("content").isTextual() || "length".equals(choice.path("finish_reason").asText())) return Optional.empty();
-            JsonNode result = json.readTree(message.path("content").asText());
-            return result != null && result.isObject()
-                    ? Optional.of(new Completion(result, message.path("annotations"), searches)) : Optional.empty();
+            JsonNode result = json.createObjectNode();
+            if (message.path("content").isTextual() && !"length".equals(choice.path("finish_reason").asText())) {
+                try {
+                    JsonNode parsed = json.readTree(message.path("content").asText());
+                    if (parsed != null && parsed.isObject()) result = parsed;
+                } catch (IOException ignored) {
+                    // Search annotations remain usable even when the generated JSON is malformed.
+                }
+            }
+            if (!result.isEmpty() || search && (searches > 0 || !message.path("annotations").isEmpty())) {
+                return Optional.of(new Completion(result, message.path("annotations"), searches));
+            }
+            log.warn("OpenRouter estimate {} returned no structured result (finish reason {})", schemaName, choice.path("finish_reason").asText());
+            return Optional.empty();
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             log.warn("OpenRouter estimate interrupted");
@@ -320,12 +374,11 @@ public class OpenRouterEstimateClient {
             URI uri = URI.create(url);
             if (!individualSource(uri)) continue;
             String title = clean(citation.path("title").asText(), 160);
-            if (usedOnly && !USED_MARKER.matcher(title + " " + sourceText).find()) continue;
-            String pageIdentity = identityText(title + " " + uri.getPath());
-            String evidenceIdentity = identityText(sourceText);
-            boolean identifiesPage = identityTerms.stream().anyMatch(term -> pageIdentity.contains(identityText(term)));
-            boolean identifiesProduct = identityTerms.stream().allMatch(term -> pageIdentity.contains(identityText(term))
-                    || evidenceIdentity.contains(identityText(term)));
+            if (usedOnly && !USED_MARKER.matcher(title + " " + sourceText).find()
+                    && !USED_EVIDENCE.matcher(title + " " + sourceText).find()) continue;
+            String pageIdentity = title + " " + uri.getPath();
+            boolean identifiesPage = identityTerms.stream().anyMatch(term -> matchesIdentity(pageIdentity, term));
+            boolean identifiesProduct = identityTerms.stream().allMatch(term -> matchesIdentity(pageIdentity + " " + sourceText, term));
             if (!identifiesPage || !identifiesProduct) continue;
             if (title.isBlank()) title = clean(item.path("title").asText(), 160);
             if (title.isBlank()) title = uri.getHost();
@@ -339,12 +392,12 @@ public class OpenRouterEstimateClient {
     private static boolean individualSource(URI uri) {
         String host = uri.getHost().toLowerCase(Locale.ROOT);
         String path = uri.getPath();
-        if (path == null || path.isBlank() || path.equals("/")) return false;
+        if (path == null || path.isBlank() || path.equals("/") || host.endsWith(".by") || host.endsWith(".kz") || host.endsWith(".ua")) return false;
         if (host.equals("avito.ru") || host.endsWith(".avito.ru")) {
             return path.matches(".*_[0-9]{6,}/?$");
         }
         if (java.util.Arrays.stream(path.toLowerCase(Locale.ROOT).split("/")).anyMatch(segment ->
-                Set.of("search", "results", "category", "categories", "поиск", "категория").contains(segment))) return false;
+                Set.of("search", "results", "category", "categories", "user", "profile", "users", "profiles", "поиск", "категория").contains(segment))) return false;
         String query = uri.getQuery();
         return query == null || java.util.Arrays.stream(query.toLowerCase(Locale.ROOT).split("&"))
                 .noneMatch(parameter -> parameter.matches("(?:q|query|search|text|keyword)=.*"));
@@ -352,6 +405,24 @@ public class OpenRouterEstimateClient {
 
     private static String identityText(String text) {
         return text.toLowerCase(Locale.ROOT).replace("гб", "gb").replace("тб", "tb").replaceAll("[^\\p{L}\\p{N}]+", "");
+    }
+
+    private static boolean matchesIdentity(String source, String term) {
+        String normalized = identityText(term);
+        if (normalized.isBlank()) return false;
+        if (normalized.chars().allMatch(Character::isDigit)) {
+            return Pattern.compile("(?<!\\d)" + Pattern.quote(normalized) + "(?!\\d)").matcher(source).find();
+        }
+        if (identityText(source).contains(normalized)) return true;
+        // Russian descriptions inflect common product names and materials, unlike model numbers.
+        List<String> words = java.util.Arrays.stream(term.toLowerCase(Locale.ROOT).replace('ё', 'е').split("[^\\p{L}\\p{N}]+"))
+                .filter(word -> !word.isBlank()).toList();
+        String[] sourceWords = source.toLowerCase(Locale.ROOT).replace('ё', 'е').split("[^\\p{L}\\p{N}]+");
+        return !words.isEmpty() && words.stream().allMatch(word -> {
+            String prefix = word.length() >= 5 && word.matches("[а-я]+") ? word.substring(0, Math.max(4, word.length() - 3)) : word;
+            return java.util.Arrays.stream(sourceWords).anyMatch(candidate -> candidate.equals(word)
+                    || (!prefix.equals(word) && candidate.startsWith(prefix)));
+        });
     }
 
     private static boolean containsPrice(String evidence, BigDecimal expected) {

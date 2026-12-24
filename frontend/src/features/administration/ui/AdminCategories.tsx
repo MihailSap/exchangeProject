@@ -10,6 +10,7 @@ import { categoryRows } from "../model/category-tree";
 import type { AdminCategory } from "../model/contracts";
 import type { CSSProperties } from "react";
 
+import { treeAncestors } from "@/src/shared/lib/tree";
 import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Icon } from "@/src/shared/ui/icon";
 import { Modal } from "@/src/shared/ui/modal";
@@ -23,6 +24,7 @@ const categoryStyle = (depth: number): CategoryStyle => ({ "--category-depth": d
 export function AdminCategories({ initial, onDenied }: Props) {
   const [categories, setCategories] = useState(initial);
   const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(new Set<number>());
   const [editor, setEditor] = useState<{ category: AdminCategory | null } | null>(null);
   const [pendingAction, setPendingAction] = useState<{ category: AdminCategory; action: "hide" | "delete" } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,11 +43,32 @@ export function AdminCategories({ initial, onDenied }: Props) {
     }
   }
 
-  const visible = categoryRows(categories).filter(({ category }) =>
-    `${category.name} ${category.slug}`
-      .toLocaleLowerCase("ru")
-      .includes(query.trim().toLocaleLowerCase("ru")),
-  );
+  const parents = new Map(categories.map((category) => [category.id, category.parentId]));
+  const branches = new Set(categories.map((category) => category.parentId));
+  const search = query.trim().toLocaleLowerCase("ru");
+  const matching = new Set<number>();
+  if (search) {
+    for (const category of categories) {
+      if (`${category.name} ${category.slug}`.toLocaleLowerCase("ru").includes(search)) {
+        matching.add(category.id);
+        treeAncestors(category.id, parents).forEach((id) => matching.add(id));
+      }
+    }
+  }
+
+  const visible = categoryRows(categories).filter(({ category }) => search
+    ? matching.has(category.id)
+    : treeAncestors(category.id, parents).every((id) => expanded.has(id)));
+
+  function toggleBranch(id: number) {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+
+      return next;
+    });
+  }
 
   async function reload() {
     setBusy(true);
@@ -150,7 +173,20 @@ export function AdminCategories({ initial, onDenied }: Props) {
               className={`${styles.categoryCard}${depth > 0 ? ` ${styles.subcategoryCard}` : ""}`}
             >
               <div>
-                <h3>{category.name}</h3>
+                <h3 className={styles.categoryTitle}>
+                  {!search && branches.has(category.id) && (
+                    <button
+                      type="button"
+                      className={styles.categoryToggle}
+                      aria-expanded={expanded.has(category.id)}
+                      aria-label={`${expanded.has(category.id) ? "Свернуть" : "Развернуть"} подкатегории ${category.name}`}
+                      onClick={() => toggleBranch(category.id)}
+                    >
+                      <Icon name="chevron" />
+                    </button>
+                  )}
+                  {category.name}
+                </h3>
                 <span>/{category.slug}</span>
                 <small>{!category.isActive ? "Скрыта" : inactiveAncestor(category) ? "Недоступна из-за родительской категории" : "Включена"}</small>
                 <small>

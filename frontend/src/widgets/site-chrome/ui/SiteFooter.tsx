@@ -10,7 +10,6 @@ export function SiteFooter() {
         <nav className={styles.mobileNav} aria-label="Разделы сайта">
           <Link href="/catalog">Каталог</Link>
           <Link href="/faq">FAQ</Link>
-          <span>Документация</span>
         </nav>
         <Link href="/rules" className={styles.rules}>
           Правила сервиса

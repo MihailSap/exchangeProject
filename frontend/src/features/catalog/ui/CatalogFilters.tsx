@@ -10,7 +10,7 @@ import type { FormEvent } from "react";
 
 import { Select } from "@/src/shared/ui/select";
 
-export type FilterCategory = { id: string; name: string; depth?: number };
+export type FilterCategory = { id: string; name: string; parentId?: string };
 
 type Props = {
   initial: Filters;
@@ -90,7 +90,7 @@ export function CatalogFilters({
               ...categories.map((category) => ({
                 value: category.id,
                 label: category.name,
-                prefix: "• ".repeat(category.depth ?? 0),
+                parentValue: category.parentId,
               })),
             ]}
           />

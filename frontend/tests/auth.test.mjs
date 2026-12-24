@@ -651,6 +651,8 @@ test("hybrid estimate validates price, evidence links and insufficient data", ()
   assert.throws(() => parseLotEstimate({ data: { ...estimate, sampleCount: 4 } }), /некорректную оценку/);
   const insufficient = { ...estimate, recommended: null, minimum: null, maximum: null, source: "INSUFFICIENT", sampleCount: 1, internalSampleCount: 1, externalSampleCount: 0, externalSources: [] };
   assert.equal(parseLotEstimate({ data: insufficient }).recommended, null);
+  const preliminary = { ...estimate, recommended: 25000, minimum: 25000, maximum: 25000, source: "WEB", sampleCount: 1, internalSampleCount: 0 };
+  assert.equal(parseLotEstimate({ data: preliminary }).recommended, 25000);
 });
 
 test("hybrid estimate sends selected photo IDs and new files as multipart", async () => {
@@ -795,10 +797,11 @@ test("lot categories show each category once when backend repeats child nodes", 
   const categories = await env.load("@/src/entities/lot/api/lot-api").getLotCategories();
   assert.deepEqual(
     Array.from(categories, (category) => category.id),
-    [3, 2, 1],
+    [1, 2, 3],
   );
   assert.equal(categories.find((category) => category.id === 3).name, "Фото");
-  assert.deepEqual(Array.from(categories, (category) => category.depth), [2, 1, 0]);
+  assert.deepEqual(Array.from(categories, (category) => category.depth), [0, 1, 2]);
+  assert.deepEqual(Array.from(categories, (category) => category.parentId), [null, 1, 2]);
 });
 
 test("lot category picker requests the active tree and flattens descendants", async () => {
@@ -1720,7 +1723,7 @@ test("failed avatar deletion preserves the session and the server error message"
   assert.equal(model.readSession().user.avatarUrl, "previous.png");
 });
 
-test("full photo replacement and cover changes fail before any mutation", async () => {
+test("empty photo submission and invalid cover changes fail before any mutation", async () => {
   const methods = [];
   const env = environment(async (_url, options) => {
     methods.push(options.method ?? "GET");
@@ -1737,6 +1740,29 @@ test("full photo replacement and cover changes fail before any mutation", async 
     await assert.rejects(api.updateLot(lot, body, lot.wants, [], order), (error) => error.status === 409);
 
   assert.deepEqual(methods, ["GET", "GET"]);
+});
+
+test("an edited lot can replace its last saved photo in a single request", async () => {
+  const calls = [];
+  const env = environment(async (_url, options) => {
+    calls.push(options.method ?? "GET");
+    if (options.method === "PATCH") {
+      assert.equal(options.body.get("removedPhotoIds[0]"), "4");
+      assert.equal(options.body.getAll("photos").length, 1);
+      lot = { ...lot, photos: [{ id: 8, name: "new.png" }] };
+    }
+
+    return Response.json({ data: lot });
+  });
+
+  let lot = { ...env.load("@/tests/support/lot-inputs").createTestLots(1, "User", "Москва")[0], id: 42, photos: [{ id: 4, name: "last.png" }] };
+  const api = env.load("@/src/entities/lot/api/lot-api");
+  const body = { title: lot.title, description: lot.description, category_id: 1, region: lot.region,
+    type: lot.type, delivery_method: lot.delivery_method, estimated_cost: lot.estimated_cost };
+
+  const result = await api.updateLot(lot, body, lot.wants, [new File(["image"], "new.png", { type: "image/png" })], [null]);
+  assert.equal(result.photos[0].id, 8);
+  assert.deepEqual(calls, ["GET", "PATCH", "GET"]);
 });
 
 test("deleting the last saved photo or wish never sends a request", async () => {

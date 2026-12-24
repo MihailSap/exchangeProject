@@ -15,6 +15,7 @@ import {
   canContinueLotStep,
   hasFormChanges,
   initialValues,
+  parseTargetLot,
   readFormValues,
   restoreLotDraft,
   removeWantFromValues,
@@ -31,7 +32,7 @@ import type { Lot, LotCategory } from "@/src/entities/lot";
 import type { AuthUser } from "@/src/entities/session";
 import type { FormEvent } from "react";
 
-import { getLotCategories, saveLotDraft, submitLotDraft, updateLot } from "@/src/entities/lot";
+import { getLot, getLotCategories, saveLotDraft, submitLotDraft, updateLot } from "@/src/entities/lot";
 import { getRegions } from "@/src/entities/profile";
 import { ApiError } from "@/src/shared/api/client";
 import { FormField } from "@/src/shared/ui/form-field";
@@ -69,6 +70,7 @@ export function LotForm({
   const [estimatePhotoVersion, setEstimatePhotoVersion] = useState(0);
   const files = photos.flatMap((photo) => (photo.kind === "file" ? [photo.file] : []));
   const [categories, setCategories] = useState<LotCategory[]>(lot?.category ? [lot.category] : []);
+  const [targetLotTitles, setTargetLotTitles] = useState<Record<string, string>>({});
   const [regions, setRegions] = useState<string[]>([]);
   const [referenceError, setReferenceError] = useState("");
   const [referenceAttempt, setReferenceAttempt] = useState(0);
@@ -142,6 +144,29 @@ export function LotForm({
       active = false;
     };
   }, [lot, referenceAttempt]);
+  useEffect(() => {
+    let active = true;
+    const targetIds = values.targetLots.flatMap((value) => {
+      const id = parseTargetLot(value);
+      return id ? [id] : [];
+    });
+
+    if (targetIds.length === 0) {
+      setTargetLotTitles({});
+      return () => {
+        active = false;
+      };
+    }
+
+    void Promise.allSettled(targetIds.map(async (id) => [id, (await getLot(Number(id))).title] as const)).then((results) => {
+      if (!active) return;
+      setTargetLotTitles(Object.fromEntries(results.flatMap((result) => result.status === "fulfilled" ? [result.value] : [])));
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [values.targetLots]);
   useEffect(() => {
     try {
       const stored = readFormValues(JSON.parse(localStorage.getItem(draftKey) || "null"));
@@ -371,7 +396,7 @@ export function LotForm({
       )}
       <LotStepper step={step} />
 
-      <div className={styles.layout}>
+      <div className={`${styles.layout}${step === 3 ? ` ${styles.reviewLayout}` : ""}`}>
         <form id="lot-form" className={styles.form} noValidate onSubmit={submit}>
           {step === 1 ? (
             <>
@@ -401,7 +426,7 @@ export function LotForm({
                     ...categories.map((item) => ({
                       value: String(item.id),
                       label: item.name,
-                      prefix: "• ".repeat(item.depth ?? 0),
+                      parentValue: item.parentId == null ? undefined : String(item.parentId),
                     })),
                   ]}
                 />
@@ -432,9 +457,7 @@ export function LotForm({
                   setEstimatePhotoVersion((version) => version + 1);
                 }}
                 disabled={busy}
-                savedPhotosLocked={Boolean(lot && !draftMode)}
-                onRemoveSaved={(photo) => setAttachment({ kind: "photo", id: photo.id, label: "Фотография" })}
-                canRemoveSaved={(lot?.photos.length ?? 0) > 1}
+                savedPhotosLocked={Boolean(lot && !draftMode && photos.some((photo) => photo.kind === "existing"))}
                 onBlur={() => touch("photos")}
                 error={touched.photos ? errors.photos : undefined}
               />
@@ -492,9 +515,9 @@ export function LotForm({
                 categories={categories}
                 userId={user.id}
                 disabled={busy}
-                savedWants={lot?.wants}
+                savedWants={draftMode ? undefined : lot?.wants}
                 onRemoveSaved={(want) => {
-                  if (want.id !== undefined) setAttachment({ kind: "want", id: want.id, label: want.keywords || want.target_category?.name || (want.target_lot ? `Лот №${want.target_lot}` : "Рассмотрю ваши варианты") });
+                  if (want.id !== undefined) setAttachment({ id: want.id, label: want.keywords || want.target_category?.name || (want.target_lot ? `Лот №${want.target_lot}` : "Рассмотрю ваши варианты") });
                 }}
                 errors={errors}
                 touched={touched}
@@ -509,18 +532,58 @@ export function LotForm({
             </>
           ) : (
             <>
-              <h2>Всё готово к публикации</h2>
-              <p className={styles.hint}>Проверьте данные. После отправки лот пройдёт модерацию.</p>
+              <div className={styles.reviewHeading}>
+                <h2>Всё готово к публикации</h2>
+                <p className={styles.hint}>Проверьте данные. После отправки лот пройдёт модерацию.</p>
+              </div>
               <div className={styles.review}>
-                <h3>{values.title}</h3>
-                <strong>{Number(values.cost.replace(",", ".")).toLocaleString("ru-RU")} ₽</strong>
-                <p>
-                  {categories.find((category) => category.id === Number(values.categoryId))?.name} ·{" "}
-                  {values.region}
-                </p>
-                <p>{values.description}</p>
-                <div className={styles.reviewWants}>
-                  <strong>Хочу получить взамен:</strong>
+                <div className={styles.reviewOverview}>
+                  <LotPhotoReview photos={photos} />
+                  <div className={styles.reviewSummary}>
+                    <h3>{values.title}</h3>
+                    <div className={styles.reviewPrice}>
+                      <span>Оценочная стоимость</span>
+                      <strong>{Number(values.cost.replace(",", ".")).toLocaleString("ru-RU")} ₽</strong>
+                    </div>
+                    <dl className={styles.reviewFacts}>
+                      <div>
+                        <dt>Тип предложения</dt>
+                        <dd>{values.type === "SERVICE" ? "Услуга" : "Товар"}</dd>
+                      </div>
+                      <div>
+                        <dt>Категория</dt>
+                        <dd>{categories.find((category) => category.id === Number(values.categoryId))?.name}</dd>
+                      </div>
+                      <div>
+                        <dt>Регион</dt>
+                        <dd>{values.region}</dd>
+                      </div>
+                      <div>
+                        <dt>Способ передачи</dt>
+                        <dd>{values.delivery === "BOTH" ? "Доставка и самовывоз" : values.delivery === "DELIVERY" ? "Доставка" : "Самовывоз"}</dd>
+                      </div>
+                    </dl>
+                    <button type="button" className={styles.reviewEdit} disabled={busy} onClick={() => setStep(1)}>
+                      Изменить информацию
+                      <Icon name="chevron" />
+                    </button>
+                  </div>
+                </div>
+                <section className={styles.reviewDescription}>
+                  <h3>Описание</h3>
+                  <p>{values.description}</p>
+                </section>
+                <section className={styles.reviewWants}>
+                  <div className={styles.reviewWantsHeading}>
+                    <h3>
+                      <Icon name="swap" />
+                      Хочу получить взамен
+                    </h3>
+                    <button type="button" className={styles.reviewEdit} disabled={busy} onClick={() => setStep(2)}>
+                      Изменить
+                      <Icon name="chevron" />
+                    </button>
+                  </div>
                   <ul>
                     {formWants(values, categories).map((want) => (
                       <li
@@ -530,14 +593,15 @@ export function LotForm({
                           ? "Готов рассмотреть ваши варианты"
                           : want.keywords ||
                             want.target_category?.name ||
-                            `Лот №${want.target_lot}`}
+                            (want.target_lot
+                              ? targetLotTitles[want.target_lot] ?? `Лот №${want.target_lot}`
+                              : "Готов рассмотреть ваши варианты")}
                       </li>
                     ))}
                   </ul>
-                </div>
-                <LotPhotoReview photos={photos} />
+                </section>
               </div>
-              <p className={styles.hint}>
+              <p className={`${styles.hint} ${styles.reviewRules}`}>
                 Отправляя лот, вы принимаете
                 {" "}
                 <Link href="/rules">правила сервиса</Link>
@@ -547,12 +611,7 @@ export function LotForm({
           )}
         </form>
         <aside className={styles.aside}>
-          {lot ? (
-            <section className={styles.tip}>
-              <h2>Удаление применяется сразу</h2>
-              <p>Сохранённые фото и варианты обмена удаляются после подтверждения, даже если не сохранять остальные правки. Оставьте хотя бы одно фото и один вариант обмена.</p>
-            </section>
-          ) : step === 1 && (
+          {!lot && step === 1 && (
             <section className={styles.tip}>
               <span className={styles.tipIcon}>
                 <Image src="/images/lot-estimate/advice-lightbulb.svg" alt="" width={24} height={24} />
@@ -603,9 +662,11 @@ export function LotForm({
             {lot && !draftMode && step === 3 && !dirty && (
               <p role="status">Внесите изменения, чтобы отправить лот на модерацию.</p>
             )}
-            <p aria-live="polite">
-              {draftMode ? savedAt || "Черновик автоматически сохраняется каждые 30 секунд" : ""}
-            </p>
+            {draftMode && (
+              <p aria-live="polite">
+                {savedAt || "Черновик автоматически сохраняется каждые 30 секунд"}
+              </p>
+            )}
 
           </section>
         </aside>
@@ -615,16 +676,11 @@ export function LotForm({
         attachment={attachment}
         onClose={() => setAttachment(null)}
         onRemoved={(next) => {
-          if (attachment.kind === "photo") {
-            setPhotos((current) => current.filter((photo) => photo.kind !== "existing" || photo.photo.id !== attachment.id));
-            setEstimatePhotoVersion((version) => version + 1);
-          } else {
-            const want = lot.wants.find((item) => item.id === attachment.id);
-            if (want) {
-              const nextValues = removeWantFromValues(valuesRef.current, want);
-              setValues(nextValues);
-              setSavedDraft((current) => current ? removeWantFromValues(current, want) : null);
-            }
+          const want = lot.wants.find((item) => item.id === attachment.id);
+          if (want) {
+            const nextValues = removeWantFromValues(valuesRef.current, want);
+            setValues(nextValues);
+            setSavedDraft((current) => current ? removeWantFromValues(current, want) : null);
           }
 
           setLot(next);

@@ -467,11 +467,30 @@ public class LotServiceImpl implements LotService {
             lot.setEstimatedCost(estimatedCost);
         }
 
-        List<MultipartFile> photos = lotUpdateRequest.photos();
-
-        if (photos != null && !photos.isEmpty()) {
+        List<MultipartFile> photos = lotUpdateRequest.photos() == null ? List.of() : lotUpdateRequest.photos();
+        List<Long> removed = lotUpdateRequest.removedPhotoIds() == null ? List.of() : lotUpdateRequest.removedPhotoIds();
+        Set<Long> removedIds = new HashSet<>(removed);
+        List<LotPhoto> existing = lot.getLotPhotoDataList();
+        int finalCount = existing.size() - removedIds.size() + photos.size();
+        if (removedIds.size() != removed.size() || finalCount < 1 || finalCount > 10
+                || !existing.stream().map(LotPhoto::getId).toList().containsAll(removedIds)) {
+            throw new BadRequestException();
+        }
+        if (!removedIds.isEmpty() || !photos.isEmpty()) {
+            List<LotPhoto> retained = existing.stream().sorted(Comparator
+                    .comparing(LotPhoto::getPosition, Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(LotPhoto::getId)).toList();
+            int position = 0;
+            for (LotPhoto photo : retained) {
+                if (removedIds.contains(photo.getId())) {
+                    existing.remove(photo);
+                    lotPhotoService.delete(photo);
+                } else {
+                    photo.setPosition(position++);
+                }
+            }
             for (MultipartFile photo : photos) {
-                lotPhotoService.create(lot, photo);
+                lotPhotoService.create(lot, photo).setPosition(position++);
             }
         }
 
@@ -639,6 +658,11 @@ public class LotServiceImpl implements LotService {
     }
 
     private void updateAfterAttachmentDeletion(Lot lot) {
+        if (lot.getStatus() == LotStatus.DRAFT) {
+            lot.setUpdatedAt(Instant.now());
+            lotRepository.save(lot);
+            return;
+        }
         lot.setRejectReason(null);
         lot.setStatus(LotStatus.MODERATION);
         lot.setUpdatedAt(Instant.now());

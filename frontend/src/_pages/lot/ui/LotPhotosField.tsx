@@ -6,7 +6,6 @@ import styles from "./LotForm.module.scss";
 import { validatePhotos } from "../model/form";
 
 import type { LotPhotoSelection } from "../model/photos";
-import type { Lot } from "@/src/entities/lot";
 
 import { AssetImage } from "@/src/shared/ui/asset-image";
 import { Icon } from "@/src/shared/ui/icon";
@@ -18,11 +17,9 @@ type Props = {
   onBlur: () => void;
   disabled?: boolean;
   savedPhotosLocked?: boolean;
-  onRemoveSaved: (photo: Lot["photos"][number]) => void;
-  canRemoveSaved: boolean;
 };
 
-export function LotPhotosField({ photos, onChange, error, onBlur, disabled = false, savedPhotosLocked = false, onRemoveSaved, canRemoveSaved }: Props) {
+export function LotPhotosField({ photos, onChange, error, onBlur, disabled = false, savedPhotosLocked = false }: Props) {
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [fileError, setFileError] = useState("");
   const id = useId();
@@ -83,11 +80,10 @@ export function LotPhotosField({ photos, onChange, error, onBlur, disabled = fal
               <button
                 type="button"
                 aria-label={`Удалить фото ${index + 1}`}
-                disabled={disabled || (item.kind === "existing" && !canRemoveSaved)}
-                title={item.kind === "existing" && !canRemoveSaved ? "В лоте должно остаться хотя бы одно сохранённое фото" : undefined}
+                disabled={disabled}
                 onClick={() => {
-                  if (item.kind === "existing") onRemoveSaved(item.photo);
-                  else onChange(photos.filter((photo) => photo.key !== item.key));
+                  onChange(photos.filter((photo) => photo.key !== item.key));
+                  onBlur();
 
                   setFileError("");
                 }}

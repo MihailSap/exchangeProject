@@ -40,7 +40,6 @@ function NavigationItems({ authenticated, selected, onNavigate }: {
       <Link href="/faq" data-label="FAQ" aria-current={selected.faq ? "page" : undefined} onClick={onNavigate}>
         <span>FAQ</span>
       </Link>
-      {!authenticated && <span>Документация</span>}
     </>
   );
 }

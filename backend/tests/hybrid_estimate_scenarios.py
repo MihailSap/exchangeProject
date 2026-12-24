@@ -15,8 +15,9 @@ class Provider(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         messages = body["messages"]
         content = messages[-1]["content"]
-        data = json.loads(content[0]["text"].split("Входные данные: ", 1)[1])
+        data, _ = json.JSONDecoder().raw_decode(content[0]["text"].split("Входные данные: ", 1)[1])
         search = bool(body.get("tools"))
+        evidence_review = body["response_format"]["json_schema"]["name"] == "market_evidence"
         Provider.calls.append((search, data, content))
         assert body["response_format"]["type"] == "json_schema"
         assert body["model"]
@@ -26,10 +27,11 @@ class Provider(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b'{"error":{"message":"Unavailable"}}')
             return
-        if search:
-            tool = body["tools"][0]
-            assert tool["type"] == "openrouter:web_search" and tool["parameters"]["max_uses"] == 2
-            assert body["tool_choice"] == "required"
+        if search or evidence_review:
+            if search:
+                tool = body["tools"][0]
+                assert tool["type"] == "openrouter:web_search" and tool["parameters"]["max_uses"] == 2
+                assert body["tool_choice"] == "required"
             product = data["product"]
             sources = [
                 {"title": f"{product} — предложение 1", "url": "https://market-one.example.test/1", "price": 18000, "evidence": f"«{product} … Стоимость 18 000 ₽»"},
@@ -45,6 +47,8 @@ class Provider(BaseHTTPRequestHandler):
             annotations.append({"type": "url_citation", "url_citation": {"url": sources[4]["url"], "title": f"{product} — other", "content": f"{product}. 22 000 ₽"}})
             if data["product"] == "Insufficient product":
                 annotations = []
+            if data["product"] == "Single product":
+                annotations = annotations[:1]
             result = {"comparables": sources}
         else:
             title = data["title"]
@@ -83,16 +87,16 @@ def run():
         own = make_comparable(owner, admin, category, "Phone 128GB own", 99999)
         details = {"categoryId": category, "region": "Москва", "type": "PRODUCT", "title": "Phone 128GB", "description": "Описание смартфона", "lotId": own["id"], "photoIds": [own["photos"][0]["id"]]}
         estimate = expect(multipart("POST", "/lots/estimate", owner, [("request", details), ("photos", png())]), 200)
-        assert estimate["source"] == "SITE" and estimate["aiStatus"] == "USED" and estimate["internalSampleCount"] == 3
-        assert estimate["recommended"] == 12000 and estimate["externalSampleCount"] == 0
-        assert len(Provider.calls) == 1 and not Provider.calls[0][0]
+        assert estimate["source"] == "HYBRID" and estimate["aiStatus"] == "USED" and estimate["internalSampleCount"] == 3
+        assert estimate["recommended"] == 12000 and estimate["externalSampleCount"] == 3
+        assert len(Provider.calls) == 2 and not Provider.calls[0][0] and Provider.calls[1][0]
         assert sum(part["type"] == "image_url" and part["image_url"]["url"].startswith("data:image/jpeg;base64,") for part in Provider.calls[0][2]) == 2
         repeat = expect(multipart("POST", "/lots/estimate", owner, [("request", details), ("photos", png())]), 200)
-        assert repeat == estimate and len(Provider.calls) == 1
+        assert repeat == estimate and len(Provider.calls) == 4 and Provider.calls[3][0]
         expect(multipart("POST", "/lots/estimate", owner, [("request", {**details, "photoIds": [foreign["photos"][0]["id"]]})]), 403)
         expect(multipart("POST", "/lots/estimate", owner, [("request", {**details, "photoIds": []}), ("photos", b"not an image")]), 400)
         assert expect(request("GET", f"/lots/{own['id']}", owner), 200)["estimated_cost"] == 99999
-        assert len(Provider.calls) == 1
+        assert len(Provider.calls) == 4
         camera = {**details, "title": "Camera ABC", "lotId": None, "photoIds": []}
         hybrid = expect(request("POST", "/lots/estimate", owner, camera), 200)
         assert hybrid["source"] == "HYBRID" and hybrid["internalSampleCount"] == 1 and hybrid["externalSampleCount"] == 3
@@ -103,14 +107,17 @@ def run():
         assert web["source"] == "WEB" and web["recommended"] == 20000
         insufficient = expect(request("POST", "/lots/estimate", owner, {**camera, "title": "Insufficient product"}), 200)
         assert insufficient["source"] == "INSUFFICIENT" and insufficient["searchStatus"] == "NO_VERIFIED_RESULTS" and insufficient["recommended"] is None
-        failed = expect(request("POST", "/lots/estimate", owner, {**camera, "title": "Provider failure"}), 200)
+        failed = expect(request("POST", "/lots/estimate", admin, {**camera, "title": "Provider failure"}), 200)
         assert failed["source"] == "INSUFFICIENT" and failed["aiStatus"] == "UNAVAILABLE"
         fallback = expect(request("POST", "/lots/estimate", owner, {**camera, "title": "Phone 128GB failure"}), 200)
         assert fallback["source"] == "SITE" and fallback["aiStatus"] == "UNAVAILABLE" and fallback["recommended"] == 12000
         expect(request("POST", "/lots/estimate", owner, {**camera, "title": "Another request"}), 429)
+        single = expect(request("POST", "/lots/estimate", admin, {**camera, "title": "Single product"}), 200)
+        assert single["source"] == "WEB" and single["internalSampleCount"] == 0 and single["externalSampleCount"] == 1
+        assert single["recommended"] == single["minimum"] == single["maximum"] == 18000
         used = expect(request("POST", "/lots/estimate", admin, {**camera, "description": "Б/у, исправный товар"}), 200)
         assert used["source"] == "INSUFFICIENT" and used["externalSampleCount"] == 0
-        print("Hybrid estimate: image selection, internal prices, cache, external evidence, hybrid/web, insufficient data and provider failure OK", flush=True)
+        print("Hybrid estimate: image selection, mandatory web search, repeated estimation, external evidence, hybrid/web, single web price, insufficient data and provider failure OK", flush=True)
     finally:
         provider.shutdown()
         provider.server_close()

@@ -18,7 +18,7 @@ export type LotUpdate = {
   delivery_method: Lot["delivery_method"];
   estimated_cost: number;
 };
-export type LotCategory = { id: number; name: string; depth?: number };
+export type LotCategory = { id: number; name: string; depth?: number; parentId?: number | null };
 const cache = new Map<string, { lot: Lot; expires: number }>();
 
 export function invalidateLots(): void {
@@ -108,17 +108,25 @@ export async function updateLot(
   if (current.wants.some((want) => !retainedWants.has(wantKey(want))))
     throw new ApiError("Удаляйте сохранённые варианты обмена отдельно перед изменением формы.", 409);
 
+  const retainedPhotos = photoOrder?.filter((id) => id !== null) ?? current.photos.map((photo) => photo.id);
+  const retainedPhotoIds = new Set(retainedPhotos);
+  const removedPhotoIds = current.photos.filter((photo) => !retainedPhotoIds.has(photo.id)).map((photo) => photo.id);
   if (photoOrder) {
-    const existing = photoOrder.filter((id) => id !== null);
-    if (existing.length !== current.photos.length ||
-      current.photos.some((photo, index) => existing[index] !== photo.id) ||
-      photoOrder.slice(0, existing.length).some((id) => id === null) ||
-      photoOrder.length !== current.photos.length + newFiles.length)
-      throw new ApiError("Сохранённые фото удаляются отдельно. Новые фото добавляются в конец, порядок сохранённых фото изменить нельзя.", 409);
+    const currentIds = current.photos.map((photo) => photo.id);
+    if (currentIds.length !== lot.photos.length || currentIds.some((id, index) => id !== lot.photos[index].id))
+      throw new ApiError("Фотографии лота изменились. Обновите страницу.", 409);
+
+    const orderedRetained = currentIds.filter((id) => retainedPhotoIds.has(id));
+    if (retainedPhotos.length !== orderedRetained.length ||
+      orderedRetained.some((id, index) => retainedPhotos[index] !== id) ||
+      photoOrder.slice(0, retainedPhotos.length).some((id) => id === null) ||
+      photoOrder.length !== retainedPhotos.length + newFiles.length)
+      throw new ApiError("Новые фото добавляются в конец, порядок сохранённых фото изменить нельзя.", 409);
   }
 
-  if (current.photos.length + newFiles.length > 10)
-    throw new ApiError("Можно сохранить не больше 10 фотографий. Сначала удалите лишние фото отдельно.", 409);
+  const finalPhotoCount = retainedPhotos.length + newFiles.length;
+  if (finalPhotoCount < 1 || finalPhotoCount > 10)
+    throw new ApiError("Для отправки лота нужно от 1 до 10 фотографий.", 409);
 
   const multipart = new FormData();
   multipart.set("title", body.title);
@@ -129,6 +137,7 @@ export async function updateLot(
   multipart.set("deliveryMethod", body.delivery_method);
   multipart.set("estimatedCost", String(body.estimated_cost));
   newFiles.forEach((file) => multipart.append("photos", file));
+  removedPhotoIds.forEach((id, index) => multipart.set(`removedPhotoIds[${index}]`, String(id)));
   if (wantsChanged) {
     wants.filter((want) => !currentWants.has(wantKey(want))).forEach((want, index) => {
       multipart.set(`wants[${index}].wantType`, want.want_type);
@@ -171,7 +180,7 @@ export async function updateLot(
 
 export async function deleteLotAttachment(lot: Lot, kind: "photo" | "want", id: number): Promise<void> {
   const items = kind === "photo" ? lot.photos : lot.wants;
-  if (!Number.isSafeInteger(id) || !items.some((item) => item.id === id) || items.length <= 1)
+  if (!Number.isSafeInteger(id) || !items.some((item) => item.id === id) || (items.length <= 1 && (kind === "want" || lot.status !== "DRAFT")))
     throw new ApiError("Нужно оставить хотя бы одно фото и один вариант обмена.", 409);
 
   if (["IN_EXCHANGE", "COMPLETED", "DELETED"].includes(lot.status))
@@ -256,14 +265,14 @@ async function fetchLotCategories(): Promise<LotCategory[]> {
   if (!isRecord(payload) || !Array.isArray(payload.data))
     throw new ApiError("Сервер вернул некорректный список категорий", 0);
 
-  const flatten = (nodes: unknown[], depth = 0): LotCategory[] =>
+  const flatten = (nodes: unknown[], depth = 0, parentId: number | null = null): LotCategory[] =>
     nodes.flatMap((node) => {
       if (!isRecord(node) || !Number.isSafeInteger(node.id) || typeof node.name !== "string")
         throw new ApiError("Сервер вернул некорректную категорию", 0);
 
       return [
-        { id: Number(node.id), name: node.name, depth },
-        ...(Array.isArray(node.children) ? flatten(node.children, depth + 1) : []),
+        { id: Number(node.id), name: node.name, depth, parentId },
+        ...(Array.isArray(node.children) ? flatten(node.children, depth + 1, Number(node.id)) : []),
       ];
     });
 
@@ -274,7 +283,22 @@ async function fetchLotCategories(): Promise<LotCategory[]> {
       categories.set(category.id, category);
   }
 
-  return [...categories.values()];
+  const ordered: LotCategory[] = [];
+  const visited = new Set<number>();
+
+  function visit(category: LotCategory) {
+    if (visited.has(category.id)) return;
+
+    visited.add(category.id);
+    ordered.push(category);
+    for (const child of categories.values()) if (child.parentId === category.id) visit(child);
+  }
+
+  for (const category of categories.values()) if (category.parentId == null || !categories.has(category.parentId)) visit(category);
+
+  for (const category of categories.values()) visit(category);
+
+  return ordered;
 }
 
 export async function restoreHiddenLot(lot: Lot): Promise<Lot> {

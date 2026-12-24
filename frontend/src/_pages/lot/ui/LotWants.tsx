@@ -8,9 +8,10 @@ import { parseTargetLot } from "../model/form";
 
 import type { LotField, LotFormValues, WantType } from "../model/form";
 import type { Lot, LotCategory } from "@/src/entities/lot";
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { CSSProperties, Dispatch, ReactNode, SetStateAction } from "react";
 
 import { getLot } from "@/src/entities/lot";
+import { treeAncestors } from "@/src/shared/lib/tree";
 import { AssetImage } from "@/src/shared/ui/asset-image";
 import { FormField } from "@/src/shared/ui/form-field";
 import { Icon } from "@/src/shared/ui/icon";
@@ -96,7 +97,9 @@ export function LotWants({
   const [requestError, setRequestError] = useState("");
   const [loading, setLoading] = useState(false);
   const [references, setReferences] = useState<Record<string, Lot>>({});
-  const [allCategories, setAllCategories] = useState(false);
+  const parents = new Map(categories.map((category) => [category.id, category.parentId]));
+  const branches = new Set(categories.map((category) => category.parentId));
+  const [expanded, setExpanded] = useState(() => new Set(values.targetCategoryIds.flatMap((id) => treeAncestors(Number(id), parents))));
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -197,18 +200,19 @@ export function LotWants({
     onBlur: () => onBlur("wantTypes"),
   };
 
-  const selectedCategories = categories.filter((item) =>
-    values.targetCategoryIds.includes(String(item.id)),
+  const shownCategories = categories.filter((category) =>
+    treeAncestors(category.id, parents).every((id) => expanded.has(id)),
   );
 
-  const shownCategories = allCategories
-    ? categories
-    : [
-      ...selectedCategories,
-      ...categories
-        .filter((item) => !values.targetCategoryIds.includes(String(item.id)))
-        .slice(0, Math.max(0, 6 - selectedCategories.length)),
-    ];
+  function toggleBranch(id: number) {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+
+      return next;
+    });
+  }
 
   return (
     <fieldset className={styles.options} disabled={disabled} aria-label="Варианты обмена">
@@ -318,51 +322,54 @@ export function LotWants({
       >
         <div className={styles.categories}>
           {shownCategories.map((category) => (
-            <label
-              key={category.id}
-              className={
-                values.targetCategoryIds.includes(String(category.id)) ? styles.activeCategory : ""
-              }
-            >
-              <input
-                type="checkbox"
-                name={`target-category-${category.id}`}
-                checked={values.targetCategoryIds.includes(String(category.id))}
-                disabled={
-                  disabled ||
+            <div className={styles.categoryRow} key={category.id} style={{ "--category-depth": treeAncestors(category.id, parents).length } as CSSProperties}>
+              {branches.has(category.id) && (
+                <button
+                  type="button"
+                  className={styles.categoryToggle}
+                  aria-expanded={expanded.has(category.id)}
+                  aria-label={`${expanded.has(category.id) ? "Свернуть" : "Развернуть"} подкатегории ${category.name}`}
+                  onClick={() => toggleBranch(category.id)}
+                >
+                  <Icon name="chevron" />
+                </button>
+              )}
+              <label
+                className={
+                  values.targetCategoryIds.includes(String(category.id)) ? styles.activeCategory : ""
+                }
+              >
+                <input
+                  type="checkbox"
+                  name={`target-category-${category.id}`}
+                  checked={values.targetCategoryIds.includes(String(category.id))}
+                  disabled={
+                    disabled ||
                   savedWants.some((want) => want.want_type === "CATEGORY" && want.target_category?.id === category.id && (savedWants.length <= 1 || want.id === undefined)) ||
                   (!values.targetCategoryIds.includes(String(category.id)) &&
                     values.targetCategoryIds.length >= 10)
-                }
-                onChange={() => {
-                  const saved = savedWants.find((want) => want.want_type === "CATEGORY" && want.target_category?.id === category.id);
-                  if (saved) {
-                    onRemoveSaved(saved);
-
-                    return;
                   }
+                  onChange={() => {
+                    const saved = savedWants.find((want) => want.want_type === "CATEGORY" && want.target_category?.id === category.id);
+                    if (saved) {
+                      onRemoveSaved(saved);
 
-                  onChange({
-                    ...values,
-                    targetCategoryIds: values.targetCategoryIds.includes(String(category.id))
-                      ? values.targetCategoryIds.filter((id) => id !== String(category.id))
-                      : [...values.targetCategoryIds, String(category.id)],
-                  });
-                }}
-                onBlur={() => onBlur("targetCategoryIds")}
-              />
-              <span>{category.name}{savedWants.some((want) => want.want_type === "CATEGORY" && want.target_category?.id === category.id) && <span aria-hidden="true"> ×</span>}</span>
-            </label>
+                      return;
+                    }
+
+                    onChange({
+                      ...values,
+                      targetCategoryIds: values.targetCategoryIds.includes(String(category.id))
+                        ? values.targetCategoryIds.filter((id) => id !== String(category.id))
+                        : [...values.targetCategoryIds, String(category.id)],
+                    });
+                  }}
+                  onBlur={() => onBlur("targetCategoryIds")}
+                />
+                <span>{category.name}{savedWants.some((want) => want.want_type === "CATEGORY" && want.target_category?.id === category.id) && <span aria-hidden="true"> ×</span>}</span>
+              </label>
+            </div>
           ))}
-          {categories.length > 6 && (
-            <button
-              type="button"
-              className={styles.more}
-              onClick={() => setAllCategories((value) => !value)}
-            >
-              {allCategories ? "Свернуть" : "Ещё +"}
-            </button>
-          )}
         </div>
         {!disabled && <p className={styles.hint}>Можно выбрать до 10 категорий.</p>}
         {touched.targetCategoryIds && errors.targetCategoryIds && (

@@ -329,13 +329,6 @@ public class LotController {
             throw new LotConflictException();
         }
 
-        List<MultipartFile> lotUpdateRequestPhotos = lotUpdateRequest.photos();
-        List<LotPhoto> lotPhotoDataList = lot.getLotPhotoDataList();
-        if(lotUpdateRequestPhotos != null && lotPhotoDataList != null
-                && (lotPhotoDataList.size() + lotUpdateRequestPhotos.size() > 10)){
-            throw new BadRequestException();
-        }
-
         Lot updatedLot = lotService.update(lotUpdateRequest, lot);
         ReviewStatistics reviewStatistics = reviewService.getReviewStatistics(user.getId());
         LotResponse lotResponse = lotMapper.mapToLotResponse(updatedLot, reviewStatistics);
@@ -405,7 +398,7 @@ public class LotController {
         validateOwner(user, lot.getUser());
 
         LotPhoto lotPhoto = lotPhotoService.getById(photoId);
-        if(!lot.equals(lotPhoto.getLot()) || lot.getLotPhotoDataList().size() <= 1){
+        if(!lot.equals(lotPhoto.getLot()) || (lot.getStatus() != LotStatus.DRAFT && lot.getLotPhotoDataList().size() <= 1)){
             throw new LotConflictException();
         }
         validateLotStatus(lot);

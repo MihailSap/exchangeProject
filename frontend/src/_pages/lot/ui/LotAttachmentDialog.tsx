@@ -12,7 +12,7 @@ import { ApiError } from "@/src/shared/api/client";
 import { Modal } from "@/src/shared/ui/modal";
 import { useToast } from "@/src/shared/ui/toast/ToastProvider";
 
-export type LotAttachment = { kind: "photo" | "want"; id: number; label: string };
+export type LotAttachment = { id: number; label: string };
 
 export function LotAttachmentDialog({ lot, attachment, onClose, onRemoved }: { lot: Lot; attachment: LotAttachment; onClose: () => void; onRemoved: (next: Lot) => void }) {
   const [busy, setBusy] = useState(false);
@@ -24,9 +24,9 @@ export function LotAttachmentDialog({ lot, attachment, onClose, onRemoved }: { l
 
     setBusy(true);
     try {
-      await deleteLotAttachment(lot, attachment.kind, attachment.id);
-      onRemoved(attachment.kind === "photo" ? { ...lot, photos: lot.photos.filter((photo) => photo.id !== attachment.id) } : { ...lot, wants: lot.wants.filter((want) => want.id !== attachment.id) });
-      notify({ kind: "success", title: attachment.kind === "photo" ? "Фотография удалена" : "Вариант обмена удалён" });
+      await deleteLotAttachment(lot, "want", attachment.id);
+      onRemoved({ ...lot, wants: lot.wants.filter((want) => want.id !== attachment.id) });
+      notify({ kind: "success", title: "Вариант обмена удалён" });
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) router.replace("/login");
 

@@ -89,7 +89,7 @@ export function parseLotEstimate(payload: unknown): LotEstimateResult {
     return { ...meta, recommended: null, minimum: null, maximum: null };
 
   if (data.source === "INSUFFICIENT" || !isPrice(data.recommended) || !isPrice(data.minimum) || !isPrice(data.maximum)
-    || data.minimum > data.recommended || data.recommended > data.maximum || data.sampleCount < 3) return invalid();
+    || data.minimum > data.recommended || data.recommended > data.maximum || (data.sampleCount < 3 && data.externalSampleCount === 0)) return invalid();
 
   return { ...meta, recommended: data.recommended, minimum: data.minimum, maximum: data.maximum };
 }

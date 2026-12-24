@@ -101,10 +101,10 @@ export function CategoryDialog({ category, categories, onClose, onSaved, onDenie
           disabled={busy}
           options={[
             { value: "", label: "Без родителя" },
-            ...parents.map(({ category, depth }) => ({
+            ...parents.map(({ category }) => ({
               value: String(category.id),
               label: category.name,
-              prefix: "• ".repeat(depth),
+              parentValue: category.parentId === null ? undefined : String(category.parentId),
             })),
           ]}
         />

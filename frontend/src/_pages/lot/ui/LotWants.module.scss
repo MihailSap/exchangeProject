@@ -111,12 +111,12 @@
   min-width: 0;
 }
 
-.add,
-.more {
+.add {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  min-height: 46px;
   padding: 12px 14px;
   border: 1px solid var(--color-border);
   border-radius: 10px;
@@ -131,17 +131,11 @@
     transform 180ms ease;
 }
 
-.add {
-  min-height: 46px;
-}
-
-.add:hover:not(:disabled),
-.more:hover {
+.add:hover:not(:disabled) {
   background: var(--color-hover);
 }
 
-.add:active:not(:disabled),
-.more:active {
+.add:active:not(:disabled) {
   transform: scale(0.98);
 }
 
@@ -228,9 +222,41 @@
 }
 
 .categories {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 8px;
+}
+
+.categoryRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: calc(var(--category-depth, 0) * 18px);
+}
+
+.categoryToggle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.categoryToggle:hover {
+  background: var(--color-hover);
+}
+
+.categoryToggle svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 180ms ease;
+}
+
+.categoryToggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
 }
 
 .categories label {
@@ -289,11 +315,6 @@
 
 .categories input:disabled:not(:checked) + span {
   opacity: 0.45;
-}
-
-.more {
-  border-radius: 999px;
-  padding: 8px 16px;
 }
 
 :global([data-theme="dark"]) .heading > input:not(:checked) {

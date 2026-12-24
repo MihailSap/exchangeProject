@@ -24,7 +24,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -39,22 +38,17 @@ import java.util.stream.Collectors;
 public class LotEstimateService {
     private static final int MIN_SAMPLES = 3;
     private static final int CANDIDATE_LIMIT = 40;
-    private static final int MAX_CACHE_ENTRIES = 256;
-    private static final Duration CACHE_TTL = Duration.ofMinutes(10);
-    private static final Duration FAILURE_TTL = Duration.ofSeconds(30);
     private static final Duration RATE_WINDOW = Duration.ofMinutes(1);
     private static final int RATE_LIMIT = 6;
     private static final Set<String> GENERAL_WORDS = Set.of("товар", "лот", "обмен", "цена", "состояние", "хорошее", "отличное", "новый", "продам", "куплю", "для", "или", "есть", "как", "подойдет");
     private final LotEstimateCatalog catalog;
     private final OpenRouterEstimateClient openRouter;
     private final EstimateImages images;
-    private final Object cacheLock = new Object();
-    private final Map<String, Cached> cache = new LinkedHashMap<>();
+    private final Object requestLock = new Object();
     private final Map<String, CompletableFuture<LotEstimateResponse>> pending = new HashMap<>();
     private final Map<Long, Window> limits = new HashMap<>();
     private final Semaphore concurrentRequests = new Semaphore(4);
 
-    private record Cached(LotEstimateResponse value, Instant expiresAt) {}
     private record Window(Instant expiresAt, int count) {}
     private record PricedSample(BigDecimal price, int weight) {}
 
@@ -71,11 +65,8 @@ public class LotEstimateService {
         String key = fingerprint(request, ownerId, prepared);
         CompletableFuture<LotEstimateResponse> future;
         boolean leader;
-        synchronized (cacheLock) {
+        synchronized (requestLock) {
             Instant now = Instant.now();
-            cache.values().removeIf(entry -> !entry.expiresAt().isAfter(now));
-            Cached cached = cache.get(key);
-            if (cached != null) return cached.value();
             future = pending.get(key);
             leader = future == null;
             if (leader) {
@@ -90,19 +81,13 @@ public class LotEstimateService {
         if (!leader) return await(future);
         try {
             LotEstimateResponse value = calculate(request, ownerId, prepared, true);
-            Duration ttl = value.aiStatus() == AiStatus.UNAVAILABLE || value.searchStatus() == SearchStatus.UNAVAILABLE
-                    || value.searchStatus() == SearchStatus.NO_VERIFIED_RESULTS ? FAILURE_TTL : CACHE_TTL;
-            synchronized (cacheLock) {
-                if (cache.size() >= MAX_CACHE_ENTRIES) cache.remove(cache.keySet().iterator().next());
-                cache.put(key, new Cached(value, Instant.now().plus(ttl)));
-            }
             future.complete(value);
             return value;
         } catch (RuntimeException | Error failure) {
             future.completeExceptionally(failure);
             throw failure;
         } finally {
-            synchronized (cacheLock) { pending.remove(key); }
+            synchronized (requestLock) { pending.remove(key); }
             concurrentRequests.release();
         }
     }
@@ -128,8 +113,9 @@ public class LotEstimateService {
         }
         SearchStatus searchStatus = internal.size() >= MIN_SAMPLES ? SearchStatus.NOT_REQUIRED : SearchStatus.NOT_ATTEMPTED;
         List<ExternalSource> external = List.of();
-        if (internal.size() < MIN_SAMPLES && analysis.isPresent() && openRouter.webSearchEnabled()) {
-            var search = openRouter.search(request, snapshot.category(), analysis.get());
+        if (aiRequested && openRouter.configured() && openRouter.webSearchEnabled()) {
+            var search = openRouter.search(request, snapshot.category(), analysis.orElseGet(() ->
+                    OpenRouterEstimateClient.fallbackAnalysis(request)));
             external = search.sources();
             searchStatus = !search.available() ? SearchStatus.UNAVAILABLE : external.isEmpty()
                     ? SearchStatus.NO_VERIFIED_RESULTS : SearchStatus.USED;
@@ -164,10 +150,10 @@ public class LotEstimateService {
         String product = analysis == null ? "" : analysis.product();
         List<String> characteristics = analysis == null ? List.of() : analysis.characteristics();
         String condition = analysis == null ? "" : analysis.condition();
-        if (count < MIN_SAMPLES) {
+        if (count < MIN_SAMPLES && external.isEmpty()) {
             return new LotEstimateResponse(null, null, null, count, internal.size(), external.size(), Source.INSUFFICIENT,
                     aiStatus, searchStatus, product, characteristics, condition,
-                    "Нужно хотя бы три сопоставимых предложения с подтверждённой ценой. Укажите свою стоимость.", external);
+                    "Не удалось провести оценку. Недостаточно данных.", external);
         }
         List<PricedSample> samples = new ArrayList<>();
         for (LotEstimateCatalog.Candidate candidate : internal) {
@@ -184,7 +170,8 @@ public class LotEstimateService {
         BigDecimal lower = percentile(uniqueObservations, 0.25).min(median);
         BigDecimal upper = percentile(uniqueObservations, 0.75).max(median);
         Source source = external.isEmpty() ? Source.SITE : internal.isEmpty() ? Source.WEB : Source.HYBRID;
-        String explanation = "Учитываются заявленные цены сопоставимых предложений. "
+        String explanation = (count < MIN_SAMPLES ? "Предварительная оценка по небольшой выборке. " : "")
+                + "Учитываются заявленные цены сопоставимых предложений. "
                 + (internal.isEmpty() ? "Диапазон рассчитан по найденным рыночным аналогам. "
                 : "Приоритет отдан данным сервиса, с учётом региона, давности и статуса лота. ")
                 + "Рекомендуемая стоимость — взвешенная медиана; диапазон основан на квартилях фактических цен.";

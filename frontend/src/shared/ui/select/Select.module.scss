@@ -156,6 +156,35 @@
   cursor: not-allowed;
 }
 
+.treeOption {
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 3px 8px;
+  padding-inline-start: calc(3px + var(--tree-depth, 0) * 12px);
+}
+
+.treeOption .optionLabel {
+  flex: 1;
+}
+
+.branch {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  height: 34px;
+  border-radius: 6px;
+}
+
+.branch:has(svg):hover {
+  background: var(--color-border);
+}
+
+.branch svg {
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-secondary);
+}
+
 .empty {
   padding: 12px;
   color: var(--color-text-secondary);

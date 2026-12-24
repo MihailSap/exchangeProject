@@ -23,6 +23,7 @@ public record LotUpdateRequest(
         @JsonProperty("estimated_cost")
         BigDecimal estimatedCost,
         List<MultipartFile> photos,
+        List<Long> removedPhotoIds,
         List<WantCreateRequest> wants
 ) {
 }

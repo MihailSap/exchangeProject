@@ -86,7 +86,7 @@ export function CatalogBrowser({
   const categories = categoryTree.map((item) => ({
     id: String(item.id),
     name: item.name,
-    depth: item.depth,
+    parentId: item.parentId == null ? undefined : String(item.parentId),
   }));
 
   const items = server.items;

@@ -22,11 +22,15 @@ export function LotPhotoReview({ photos }: { photos: LotPhotoSelection[] }) {
 
   return (
     <div className={styles.reviewPhotos}>
-      <span>Фотографии</span>
-      <ul>{photos.map((photo, index) => {
+      <ul aria-label="Фотографии лота">{photos.map((photo, index) => {
         const src = photo.kind === "existing" ? photo.photo.name : previews[photo.key];
 
-        return <li key={photo.key}>{src && <AssetImage src={src} alt={`Фото ${index + 1}${index === 0 ? " — обложка" : ""}`} width={80} height={80} />}</li>;
+        return (
+          <li key={photo.key}>
+            {src && <AssetImage src={src} alt={`Фото ${index + 1}${index === 0 ? " — обложка" : ""}`} width={index === 0 ? 480 : 120} height={index === 0 ? 360 : 120} eager={index === 0} />}
+            {index === 0 && <span className={styles.reviewCover}>Обложка</span>}
+          </li>
+        );
       })}
       </ul>
     </div>

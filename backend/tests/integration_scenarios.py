@@ -123,6 +123,30 @@ def make_lot(actor, admin, category, title):
     return expect(multipart("POST", "/lots", actor, [("title", title), ("description", "Достаточное описание"), ("category_id", category), ("region", "Москва"), ("type", "PRODUCT"), ("delivery_method", "BOTH"), ("estimated_cost", 1000), ("photos", png()), ("wants[0].wantType", "ANY")]), 201)
 
 
+def photo_replacement():
+    owner, admin = account("PhotoOwner"), account("PhotoAdmin", True)
+    category = expect(request("POST", "/categories", admin, {"name": "Photo " + RUN, "slug": "photo-" + RUN, "isActive": True}), 200, 201)["id"]
+    fields = [("title", "Фото для замены"), ("description", "Достаточное описание"), ("categoryId", category), ("region", "Москва"), ("type", "PRODUCT"), ("deliveryMethod", "BOTH"), ("estimatedCost", 1000), ("wants[0].wantType", "ANY")]
+    draft = expect(multipart("POST", "/lots/drafts", owner, [*fields, ("photos", png()), ("photoOrder", 0)]), 200)
+    old_photo = draft["photos"][0]
+    draft = expect(multipart("PATCH", f"/lots/drafts/{draft['id']}", owner, [*fields, ("revision", draft["revision"])]), 200)
+    assert draft["status"] == "DRAFT" and not draft["photos"]
+    expect(request("POST", f"/lots/drafts/{draft['id']}/submit", owner, {"revision": draft["revision"]}), 400)
+    draft = expect(multipart("PATCH", f"/lots/drafts/{draft['id']}", owner, [*fields, ("revision", draft["revision"]), ("photos", png()), ("photoOrder", 0)]), 200)
+    assert draft["photos"][0]["id"] != old_photo["id"]
+    lot = expect(request("POST", f"/lots/drafts/{draft['id']}/submit", owner, {"revision": draft["revision"]}), 200)
+    approve(lot, admin)
+    photo = lot["photos"][0]
+    expect(multipart("PATCH", f"/lots/{lot['id']}", owner, [("removedPhotoIds[0]", photo["id"])]), 400)
+    expect(multipart("PATCH", f"/lots/{lot['id']}", owner, [("removedPhotoIds[0]", old_photo["id"]), ("photos", png())]), 400)
+    assert expect(request("GET", f"/lots/{lot['id']}", owner), 200)["photos"] == lot["photos"]
+    updated = expect(multipart("PATCH", f"/lots/{lot['id']}", owner, [("removedPhotoIds[0]", photo["id"]), ("photos", png()), ("title", "Новое название")]), 200)
+    assert updated["status"] == "MODERATION" and updated["title"] == "Новое название"
+    assert len(updated["photos"]) == 1 and updated["photos"][0]["id"] != photo["id"]
+    expect(request("GET", "/files/image/" + updated["photos"][0]["name"], owner), 200)
+    print("Замена последнего фото, пустой черновик, проверка чужого ID и защита публикации: OK", flush=True)
+
+
 def rollback_files():
     from pathlib import Path
 
@@ -183,6 +207,7 @@ def timed_lifecycle():
 
 def run():
     auth_and_profile()
+    photo_replacement()
     if os.environ.get("EXCHANGE_TEST_UPLOAD_DIR"):
         rollback_files()
     a, b, outsider, moderator = account("Alpha"), account("Beta"), account("Outsider"), account("Moderator", True)

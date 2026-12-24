@@ -2,6 +2,13 @@ package ru.urfu.exchangeProject.service.estimate;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PreDestroy;
+import okhttp3.Credentials;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,6 +18,8 @@ import ru.urfu.exchangeProject.dto.lot.LotEstimateResponse.ExternalSource;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -52,6 +61,7 @@ public class OpenRouterEstimateClient {
 
     private final ObjectMapper json;
     private final HttpClient http;
+    private final OkHttpClient proxyHttp;
     private final String apiKey;
     private final String model;
     private final URI endpoint;
@@ -63,19 +73,90 @@ public class OpenRouterEstimateClient {
             @Value("${app.openrouter.model:openai/gpt-4.1-mini}") String model,
             @Value("${app.openrouter.base-url:https://openrouter.ai/api/v1}") String baseUrl,
             @Value("${app.openrouter.timeout-seconds:60}") long timeoutSeconds,
-            @Value("${app.openrouter.web-search-enabled:true}") boolean webSearchEnabled) {
+            @Value("${app.openrouter.web-search-enabled:true}") boolean webSearchEnabled,
+            @Value("${app.openrouter.proxy-url:}") String proxyUrl,
+            @Value("${app.openrouter.proxy-username:}") String proxyUsername,
+            @Value("${app.openrouter.proxy-password:}") String proxyPassword) {
         this.json = json;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = model;
         this.endpoint = URI.create(baseUrl.replaceAll("/+$", "") + "/chat/completions");
         this.timeout = Duration.ofSeconds(Math.max(5, Math.min(60, timeoutSeconds)));
         this.webSearchEnabled = webSearchEnabled;
-        this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+        this.proxyHttp = createProxyClient(proxyUrl, proxyUsername, proxyPassword);
+        this.http = proxyHttp == null ? HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build() : null;
+        if (proxyHttp != null) log.info("OpenRouter HTTP proxy enabled");
+    }
+
+    private OkHttpClient createProxyClient(String proxyUrl, String username, String password) {
+        if (proxyUrl.isBlank()) {
+            if (!username.isEmpty() || !password.isEmpty()) throw new IllegalArgumentException("OpenRouter proxy credentials require OPENROUTER_PROXY_URL");
+            return null;
+        }
+        URI address;
+        try {
+            address = URI.create(proxyUrl.trim());
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Invalid OPENROUTER_PROXY_URL; expected http://host:port");
+        }
+        if (!"http".equalsIgnoreCase(address.getScheme()) || address.getHost() == null
+                || address.getPort() < 1 || address.getPort() > 65535 || address.getUserInfo() != null
+                || address.getQuery() != null || address.getFragment() != null
+                || !List.of("", "/").contains(address.getPath())) {
+            throw new IllegalArgumentException("Invalid OPENROUTER_PROXY_URL; expected http://host:port");
+        }
+        if (username.isEmpty() != password.isEmpty() || username.contains(":")) {
+            throw new IllegalArgumentException("Set both OPENROUTER_PROXY_USERNAME and OPENROUTER_PROXY_PASSWORD; username cannot contain a colon");
+        }
+        Proxy proxy = new Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved(address.getHost(), address.getPort()));
+        OkHttpClient.Builder builder = new OkHttpClient.Builder().proxy(proxy)
+                .connectTimeout(Duration.ofSeconds(8))
+                .callTimeout(timeout).readTimeout(timeout).writeTimeout(timeout)
+                .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false);
+        if (!username.isEmpty()) {
+            String credential = Credentials.basic(username, password);
+            builder.proxyAuthenticator((route, response) -> {
+                if (route == null || !proxy.equals(route.proxy()) || !"CONNECT".equals(response.request().method())
+                        || response.request().header("Proxy-Authorization") != null) return null;
+                boolean basic = response.challenges().stream().anyMatch(challenge -> "Basic".equalsIgnoreCase(challenge.scheme())
+                        || "OkHttp-Preemptive".equalsIgnoreCase(challenge.scheme()));
+                return basic ? response.request().newBuilder().header("Proxy-Authorization", credential).build() : null;
+            });
+        }
+        return builder.build();
+    }
+
+    @PreDestroy
+    void closeClients() {
+        if (proxyHttp != null) {
+            proxyHttp.connectionPool().evictAll();
+            proxyHttp.dispatcher().executorService().shutdown();
+        }
     }
 
     record Analysis(String product, List<String> characteristics, String condition, String searchQuery, List<String> identityTerms, Set<Long> comparableIds) {}
     record SearchResult(List<ExternalSource> sources, boolean available) {}
     private record Completion(JsonNode content, JsonNode annotations, int webSearchRequests) {}
+    private record Reply(int statusCode, String body) {}
+
+    private Reply send(String body) throws IOException, InterruptedException {
+        if (proxyHttp != null) {
+            Request request = new Request.Builder().url(endpoint.toString())
+                    .header("Authorization", "Bearer " + apiKey)
+                    .header("X-OpenRouter-Title", "Menyaemsya")
+                    .post(RequestBody.create(body, MediaType.get("application/json"))).build();
+            try (Response response = proxyHttp.newCall(request).execute()) {
+                return new Reply(response.code(), response.body() == null ? "" : response.body().string());
+            }
+        }
+        HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(timeout)
+                .header("Authorization", "Bearer " + apiKey)
+                .header("Content-Type", "application/json")
+                .header("X-OpenRouter-Title", "Menyaemsya")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        HttpResponse<String> reply = http.send(request, HttpResponse.BodyHandlers.ofString());
+        return new Reply(reply.statusCode(), reply.body());
+    }
 
     boolean configured() { return !apiKey.isBlank(); }
     boolean webSearchEnabled() { return webSearchEnabled; }
@@ -189,13 +270,8 @@ public class OpenRouterEstimateClient {
             body.put("tool_choice", "required");
         }
         try {
-            HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(timeout)
-                    .header("Authorization", "Bearer " + apiKey)
-                    .header("Content-Type", "application/json")
-                    .header("X-OpenRouter-Title", "Menyaemsya")
-                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
             long startedAt = System.nanoTime();
-            HttpResponse<String> reply = http.send(request, HttpResponse.BodyHandlers.ofString());
+            Reply reply = send(json.writeValueAsString(body));
             if (reply.statusCode() < 200 || reply.statusCode() >= 300 || reply.body().length() > 1_000_000) {
                 log.warn("OpenRouter estimate failed with status {}", reply.statusCode());
                 return Optional.empty();

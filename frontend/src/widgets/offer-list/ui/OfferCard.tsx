@@ -89,7 +89,7 @@ export function OfferCard({ offer, viewerId }: { offer: ServerOffer; viewerId: n
           )}
         </OfferPartner>
         <span className={styles.badge} data-tone={badge.tone}>
-          {offer.status === "SENT" && !preview.incoming ? "Ожидает ответа" : badge.label}
+          {badge.label}
         </span>
       </div>
       <div className={styles.content}>

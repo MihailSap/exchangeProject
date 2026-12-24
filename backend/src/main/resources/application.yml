@@ -51,6 +51,9 @@ app:
     base-url: ${OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}
     timeout-seconds: ${OPENROUTER_TIMEOUT_SECONDS:60}
     web-search-enabled: ${OPENROUTER_WEB_SEARCH_ENABLED:true}
+    proxy-url: ${OPENROUTER_PROXY_URL:}
+    proxy-username: ${OPENROUTER_PROXY_USERNAME:}
+    proxy-password: ${OPENROUTER_PROXY_PASSWORD:}
   mail:
     from-address: ${APP_MAIL_FROM_ADDRESS:${EMAIL_ADDRESS:noreply@codemasters.mooo.com}}
     from-name: ${APP_MAIL_FROM_NAME:CodeMasters}

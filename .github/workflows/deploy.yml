@@ -1,0 +1,116 @@
+name: Deploy to VM
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: menyaemsya-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      backend: ${{ steps.images.outputs.base }}-backend@${{ steps.backend.outputs.digest }}
+      frontend: ${{ steps.images.outputs.base }}-frontend@${{ steps.frontend.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set image names
+        id: images
+        run: echo "base=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+        with:
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Build and publish backend
+        id: backend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: backend
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.images.outputs.base }}-backend:${{ github.sha }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build and publish frontend
+        id: frontend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: frontend
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.images.outputs.base }}-frontend:${{ github.sha }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          build-args: NEXT_PUBLIC_API_URL=/
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Upload and deploy release over SSH
+        env:
+          VM_HOST: ${{ vars.VM_HOST }}
+          VM_USER: ${{ vars.VM_USER }}
+          VM_PORT: ${{ vars.VM_PORT || '22' }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BACKEND_IMAGE: ${{ needs.build.outputs.backend }}
+          FRONTEND_IMAGE: ${{ needs.build.outputs.frontend }}
+        run: |
+          set -euo pipefail
+          : "${VM_HOST:?Set VM_HOST}" "${VM_USER:?Set VM_USER}"
+          : "${SSH_PRIVATE_KEY:?Set SSH_PRIVATE_KEY}" "${SSH_KNOWN_HOSTS:?Set SSH_KNOWN_HOSTS}"
+          : "${BACKEND_IMAGE:?Backend image digest missing}" "${FRONTEND_IMAGE:?Frontend image digest missing}"
+          umask 077
+          workspace="$(mktemp -d)"
+          trap 'rm -rf -- "$workspace"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$workspace/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$workspace/known_hosts"
+          printf 'BACKEND_IMAGE=%s\nFRONTEND_IMAGE=%s\n' "$BACKEND_IMAGE" "$FRONTEND_IMAGE" > "$workspace/images.env"
+          ssh_opts=(-i "$workspace/key" -o IdentitiesOnly=yes -o BatchMode=yes
+                    -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$workspace/known_hosts"
+                    -o ConnectTimeout=15 -o ServerAliveInterval=20 -o ServerAliveCountMax=3
+                    -p "$VM_PORT" -l "$VM_USER")
+
+          release="${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          remote_dir="\$HOME/menyaemsya/releases/$release"
+          echo "Release: $release"
+          tar -czf - -C deploy compose.yaml Caddyfile release.sh -C "$workspace" images.env |
+            ssh "${ssh_opts[@]}" -- "$VM_HOST" "umask 077; mkdir -p \"$remote_dir\" && tar -xzf - -C \"$remote_dir\""
+          printf '%s\n' "$GHCR_TOKEN" |
+            ssh "${ssh_opts[@]}" -- "$VM_HOST" "bash \"$remote_dir/release.sh\" deploy '$GITHUB_ACTOR'"

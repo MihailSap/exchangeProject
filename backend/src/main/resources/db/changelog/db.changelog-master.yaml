@@ -86,3 +86,6 @@ databaseChangeLog:
 
   - include:
       file: db/changelog/changeset/038-account-and-chat-audit.yml
+
+  - include:
+      file: db/changelog/changeset/039-backfill-cancelled-offer-close-date.yml

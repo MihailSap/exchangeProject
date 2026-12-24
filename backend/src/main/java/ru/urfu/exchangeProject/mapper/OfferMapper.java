@@ -54,7 +54,8 @@ public class OfferMapper {
     private OfferParticipantResponse mapToOfferParticipantResponse(User user) {
         return new OfferParticipantResponse(
                 user.getId(),
-                user.getName()
+                user.getName(),
+                user.getAvatarUrl()
         );
     }
 

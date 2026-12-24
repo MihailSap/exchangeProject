@@ -98,7 +98,7 @@ export function ChatThread({ account, chat, mobileOpen, backHref, messageId }: {
               {chat.partner.rating !== null && (
                 <span className={styles.rating}>
                   <Icon name="star" />
-                  {chat.partner.rating.toLocaleString("ru-RU", { minimumFractionDigits: 1 })}
+                  {chat.partner.rating.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
                   {chat.partner.reviews > 0 && ` · Отзывов: ${chat.partner.reviews}`}
                 </span>
               )}
@@ -111,14 +111,24 @@ export function ChatThread({ account, chat, mobileOpen, backHref, messageId }: {
             <Icon name="swap" />
           </button>
         </header>
-        <Link className={styles.contextLot} href={`/lots/${encodeURIComponent(chat.lot.id)}`}>
-          <ChatLotThumbnail lot={chat.lot} eager />
-          <span>
-            <span className={styles.contextLabel}>Лот</span>
-            <strong>{chat.lot.title}</strong>
-          </span>
-          <Icon name="arrowUpRight" />
-        </Link>
+        {chat.lot.status === "DELETED" ? (
+          <div className={styles.contextLot} data-inactive="true">
+            <ChatLotThumbnail lot={chat.lot} eager />
+            <span>
+              <span className={styles.contextLabel}>Лот</span>
+              <strong>{chat.lot.title}</strong>
+            </span>
+          </div>
+        ) : (
+          <Link className={styles.contextLot} href={`/lots/${encodeURIComponent(chat.lot.id)}`}>
+            <ChatLotThumbnail lot={chat.lot} eager />
+            <span>
+              <span className={styles.contextLabel}>Лот</span>
+              <strong>{chat.lot.title}</strong>
+            </span>
+            <Icon name="arrowUpRight" />
+          </Link>
+        )}
         <ChatHistory chat={{ ...chat, messages: history.messages }} messageId={messageId} hasMore={history.hasMore} onOlder={history.older} hasNewer={history.hasNewer} onNewer={history.newer} mobileOpen={mobileOpen} onRead={readVisible} />
         {history.error && <button type="button" className={styles.secondary} onClick={history.retry}>{history.error} Повторить</button>}
         {(state.archived || !writable || chat.canSend === false) ? (

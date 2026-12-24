@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 import styles from "./NotificationsProvider.module.scss";
-import { isServerNotificationImportant, notificationText } from "../model/notifications";
+import { isServerNotificationImportant, notificationHref, notificationText } from "../model/notifications";
 import { useNotificationSettings } from "../model/use-notification-settings";
 import { useServerNotifications } from "../model/use-server-notifications";
 
@@ -78,7 +78,14 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     const fresh = items.filter((item) => Date.parse(item.createdAt) > previous.newest || (Date.parse(item.createdAt) === previous.newest && item.serverId > previous.latestId));
     fresh.filter((item) => item.unread && isServerNotificationImportant(item)).slice(0, 3).reverse().forEach((item) => {
       const text = notificationText(item);
-      notify({ kind: item.type === "LOT_REJECTED" ? "error" : item.type === "ACCOUNT_UNFROZEN" ? "success" : "info", title: text.title, description: text.text, duration: 10000 });
+      notify({
+        kind: item.type === "LOT_REJECTED" ? "error" : item.type === "ACCOUNT_UNFROZEN" ? "success" : "info",
+        title: text.title,
+        description: text.text,
+        duration: 10000,
+        href: notificationHref(item),
+        onClick: () => remote.load("remove", item.id),
+      });
     });
   }, [remote.feed, userId, notify]);
 

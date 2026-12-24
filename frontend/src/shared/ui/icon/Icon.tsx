@@ -56,6 +56,7 @@ const paths = {
     </>
   ),
   check: <path d="m4 12 5 5L20 6" />,
+  checkDouble: <path d="m2 12 4 4 9-9m-4 9 4 4 8-8" />,
   search: (
     <>
       <circle cx="10.5" cy="10.5" r="6.5" />

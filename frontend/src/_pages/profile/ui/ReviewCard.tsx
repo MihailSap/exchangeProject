@@ -32,6 +32,11 @@ export function ReviewCard({ review, viewerId, sent }: { review: ReceivedReview;
   const deadline = review.lockedAt ? Date.parse(review.lockedAt) : Date.parse(review.createdAt) + 86400_000;
   const editable = canAct && sent && review.authorId === viewerId && deadline > Date.now();
   const canReply = canAct && !sent && review.recipientId === viewerId;
+  const directionLabel = sent
+    ? "Вы оставили отзыв"
+    : review.recipientId === viewerId
+      ? "Вы получили отзыв"
+      : "Отзыв участнику";
 
   useEffect(() => {
     let active = true;
@@ -75,6 +80,7 @@ export function ReviewCard({ review, viewerId, sent }: { review: ReceivedReview;
 
   return (
     <article id={`review-${review.id}`} className={styles.review}>
+      <p className={styles.direction}>{directionLabel}</p>
       <div className={styles.author}>
         <Avatar name={name} src={person?.avatarUrl} small />
         <div className={styles.authorDetails}>
@@ -92,8 +98,8 @@ export function ReviewCard({ review, viewerId, sent }: { review: ReceivedReview;
         {review.lotIds.map((id) => <Link className={styles.lot} key={id} href={`/lots/${id}`}>{review.lotTitles?.[id] ?? `Лот №${id}`}</Link>)}
       </div>
       {review.comments.map((comment) => (
-        <div className={styles.reply} key={comment.id}>
-          <strong>Ответ получателя</strong>
+        <div className={styles.reply} data-own={comment.authorId === viewerId} key={comment.id}>
+          <strong>{comment.authorId === viewerId ? "Ваш ответ" : "Ответ получателя"}</strong>
           <time dateTime={comment.createdAt}>{formatDate(comment.createdAt)}</time>
           <p>{comment.text}</p>
         </div>

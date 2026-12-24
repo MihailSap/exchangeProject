@@ -118,7 +118,8 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
       if (readSession()?.user.id !== user.id) return;
 
       notify({ kind: "success", title: actions[next].success });
-      if (offerStage(updated.status) !== stage) router.replace(offerPath(id, updated.status));
+      if (next === "cancel") router.replace("/offers?tab=archive");
+      else if (offerStage(updated.status) !== stage) router.replace(offerPath(id, updated.status));
       else setOffer(updated);
     } catch (cause: unknown) {
       if (readSession()?.user.id !== user.id) return;
@@ -182,7 +183,7 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
         offered={offer.server.offered.map(toItem)}
         target={toItem(offer.server.target)}
         lotHref={links.lot}
-        partner={<OfferPartner partner={{ name: partner.label, tone: "blue" }} href={links.partner} />}
+        partner={<OfferPartner partner={{ name: partner.label, tone: "blue", avatar: partner.avatar }} href={links.partner} />}
         message={offer.server.message}
         loading={false}
         actions={(
@@ -212,7 +213,7 @@ export function ServerOfferDetails({ id, stage, user }: { id: number; stage: Sta
           </>
         )}
       />
-      {offer.status === "COMPLETED" && canAct && <OfferReview offer={offer} alreadyReviewed={Boolean(offer.server.myReviewId)} partner={{ name: partner.label, tone: "blue" }} partnerHref={links.partner} />}
+      {offer.status === "COMPLETED" && canAct && <OfferReview offer={offer} alreadyReviewed={Boolean(offer.server.myReviewId)} partner={{ name: partner.label, tone: "blue", avatar: partner.avatar }} partnerHref={links.partner} />}
     </>
   );
 }

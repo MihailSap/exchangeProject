@@ -160,8 +160,8 @@ export function LotPage({ id, notFoundContent }: {
                   </dl>
                 </section>
                 <LotOwner key={lot.owner.id} lot={lot} user={user} own={own} />
-                {lot.status === "HIDDEN" && user?.role === "ADMIN" && user.status === "ACTIVE" && <button className={styles.secondary} type="button" disabled={busy} onClick={() => void restore()}>Вернуть на модерацию</button>}
                 <div className={styles.buttons}>
+                  {lot.status === "HIDDEN" && user?.role === "ADMIN" && user.status === "ACTIVE" && <button className={styles.secondary} type="button" disabled={busy} onClick={() => void restore()}>Вернуть на модерацию</button>}
                   {own ? (
                     <>
                       {["ACTIVE", "DRAFT", "REJECTED", "MODERATION"].includes(lot.status) &&

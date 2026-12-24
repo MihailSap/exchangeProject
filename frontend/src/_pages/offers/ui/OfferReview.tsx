@@ -21,7 +21,7 @@ const limit = 1_000;
 export function OfferReview({ offer, alreadyReviewed, partner, partnerHref }: {
   offer: ServerOffer;
   alreadyReviewed: boolean;
-  partner: Pick<OfferPartnerPreview, "name" | "tone"> & Partial<Pick<OfferPartnerPreview, "rating" | "reviews">>;
+  partner: Pick<OfferPartnerPreview, "name" | "tone"> & Partial<Pick<OfferPartnerPreview, "rating" | "reviews" | "avatar">>;
   partnerHref: string;
 }) {
   const report = useOfferFeedback();

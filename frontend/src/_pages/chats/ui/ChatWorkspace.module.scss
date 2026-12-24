@@ -260,9 +260,11 @@
 
 .rating {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 4px;
   font-size: 0.73rem;
+  white-space: nowrap;
 }
 
 .rating svg {
@@ -346,6 +348,12 @@
   width: 44px;
   height: 44px;
   border-radius: 8px;
+}
+
+.contextLot[data-inactive="true"],
+.detailLot[data-inactive="true"] {
+  cursor: default;
+  opacity: 0.72;
 }
 
 .historyFrame {
@@ -682,8 +690,8 @@
   }
 }
 
-.contextLot:hover,
-.detailLot:hover,
+.contextLot:not([data-inactive="true"]):hover,
+.detailLot:not([data-inactive="true"]):hover,
 .secondary:hover,
 .newMessage:hover,
 .iconButton:hover {
@@ -706,8 +714,8 @@
 
 .chatLink:active,
 .partner:active,
-.contextLot:active,
-.detailLot:active,
+.contextLot:not([data-inactive="true"]):active,
+.detailLot:not([data-inactive="true"]):active,
 .folders a:active,
 .primary:active:not(:disabled),
 .secondary:active:not(:disabled),
@@ -725,8 +733,8 @@
 
 .chatLink:focus-visible,
 .partner:focus-visible,
-.contextLot:focus-visible,
-.detailLot:focus-visible,
+.contextLot:not([data-inactive="true"]):focus-visible,
+.detailLot:not([data-inactive="true"]):focus-visible,
 .folders a:focus-visible,
 .history:focus-visible,
 .primary:focus-visible,
@@ -924,9 +932,4 @@
   .readOnly {
     margin: 0 8px 8px;
   }
-}
-
-.bubble[data-highlighted="true"] {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 3px;
 }

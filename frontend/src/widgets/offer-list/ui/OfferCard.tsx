@@ -5,6 +5,7 @@ import styles from "./OfferList.module.scss";
 import type { OfferPartnerPreview, OfferStatus, ServerOffer } from "@/src/entities/offer";
 
 import { offerDirection, offerPath, offerReferenceLinks, offerResultDate } from "@/src/entities/offer";
+import { Avatar } from "@/src/shared/ui/avatar";
 import { Icon } from "@/src/shared/ui/icon";
 
 const badges: Record<OfferStatus, { label: string; tone: string }> = {
@@ -41,13 +42,15 @@ function LotSummary({ title, lots, lotHref, counterpart = false }: {
 }
 
 export function OfferPartner({ partner, children, href }: {
-  partner: Pick<OfferPartnerPreview, "name" | "tone"> & Partial<Pick<OfferPartnerPreview, "rating" | "reviews">>;
+  partner: Pick<OfferPartnerPreview, "name" | "tone"> & Partial<Pick<OfferPartnerPreview, "rating" | "reviews" | "avatar">>;
   children?: React.ReactNode;
   href?: string;
 }) {
   const content = (
     <>
-      <span className={styles.initial} data-tone={partner.tone} aria-hidden="true">{partner.name[0]}</span>
+      {partner.avatar
+        ? <Avatar name={partner.name} src={partner.avatar} />
+        : <span className={styles.initial} data-tone={partner.tone} aria-hidden="true">{partner.name[0]}</span>}
       <div>
         <strong>{partner.name}</strong>
         {partner.rating && <small>★ {partner.rating} · {partner.reviews} отзывов</small>}
@@ -65,7 +68,11 @@ export function OfferCard({ offer, viewerId }: { offer: ServerOffer; viewerId: n
   const href = offerPath(offer.id, offer.status);
   const preview = {
     incoming,
-    partner: { name: (incoming ? offer.server.initiator : offer.server.recipient).label, tone: "blue" },
+    partner: {
+      name: (incoming ? offer.server.initiator : offer.server.recipient).label,
+      tone: "blue",
+      avatar: (incoming ? offer.server.initiator : offer.server.recipient).avatar,
+    },
     mine: (incoming ? [offer.server.target] : offer.server.offered).map(({ id, label, cost }) => ({ id: String(id), title: label, cost })),
     theirs: (incoming ? offer.server.offered : [offer.server.target]).map(({ id, label, cost }) => ({ id: String(id), title: label, cost })),
     date: offerResultDate(offer) ?? offer.createdAt,

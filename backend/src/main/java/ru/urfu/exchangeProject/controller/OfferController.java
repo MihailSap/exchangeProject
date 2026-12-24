@@ -81,7 +81,9 @@ public class OfferController {
         Set<OfferDirection> directions = parseEnumParameter(direction, OfferDirection.class);
         Set<OfferStatus> statuses = parseEnumParameter(status, OfferStatus.class);
         User user = authService.getAuthenticatedUser();
-        PageRequest pageable = PageRequest.of(page - 1, perPage, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        boolean archive = statuses.containsAll(Set.of(OfferStatus.COMPLETED, OfferStatus.CANCELLED, OfferStatus.REJECTED));
+        Sort sort = archive ? Sort.unsorted() : Sort.by(Sort.Direction.DESC, "createdAt", "id");
+        PageRequest pageable = PageRequest.of(page - 1, perPage, sort);
         Page<OfferResponse> offers = offerService.getUserOffers(
                 user.getId(),
                 directions,

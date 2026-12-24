@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import styles from "./ToastProvider.module.scss";
@@ -41,14 +42,30 @@ export function Toast({ item, onRemove }: ToastProps) {
         if (leaving && event.target === event.currentTarget) onRemove(item.id);
       }}
     >
-      <div
-        className={styles.copy}
-        role={item.kind === "error" ? "alert" : "status"}
-        aria-atomic="true"
-      >
-        <strong>{item.title}</strong>
-        {item.description && <p>{item.description}</p>}
-      </div>
+      {item.href ? (
+        <Link
+          className={styles.link}
+          href={item.href}
+          onClick={() => {
+            item.onClick?.();
+            dismiss();
+          }}
+        >
+          <div className={styles.copy} role={item.kind === "error" ? "alert" : "status"} aria-atomic="true">
+            <strong>{item.title}</strong>
+            {item.description && <p>{item.description}</p>}
+          </div>
+        </Link>
+      ) : (
+        <div
+          className={styles.copy}
+          role={item.kind === "error" ? "alert" : "status"}
+          aria-atomic="true"
+        >
+          <strong>{item.title}</strong>
+          {item.description && <p>{item.description}</p>}
+        </div>
+      )}
       <button
         className={styles.close}
         type="button"

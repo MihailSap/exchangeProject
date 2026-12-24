@@ -35,23 +35,34 @@ export function ChatLotThumbnail({ lot, eager = false }: { lot: ChatLot; eager?:
   );
 }
 
-function LotGroup({ title, lots }: { title: string; lots: ChatLot[] }) {
+function LotGroup({ title, lots, deletedLotId }: { title: string; lots: ChatLot[]; deletedLotId?: string }) {
   return (
     <section className={styles.lotGroup}>
       <h3>{title}</h3>
       <ul>
-        {lots.map((lot) => (
-          <li key={lot.id}>
-            <Link href={`/lots/${encodeURIComponent(lot.id)}`} className={styles.detailLot}>
+        {lots.map((lot) => {
+          const deleted = lot.status === "DELETED" || lot.id === deletedLotId;
+          const contents = (
+            <>
               <ChatLotThumbnail lot={lot} eager={lots.length === 1} />
               <span>
                 <strong>{lot.title}</strong>
                 {lot.cost !== undefined && <span className={styles.cost}>{lot.cost.toLocaleString("ru-RU")} ₽</span>}
               </span>
-              <Icon name="arrowUpRight" />
-            </Link>
-          </li>
-        ))}
+              {!deleted && <Icon name="arrowUpRight" />}
+            </>
+          );
+
+          return (
+            <li key={lot.id}>
+              {deleted ? (
+                <div className={styles.detailLot} data-inactive="true">{contents}</div>
+              ) : (
+                <Link href={`/lots/${encodeURIComponent(lot.id)}`} className={styles.detailLot}>{contents}</Link>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -103,8 +114,8 @@ export function ChatDetails({ chat, onAction, writable = true }: {
       </div>
       {offer ? (
         <>
-          <LotGroup title="Лоты собеседника" lots={offer.partnerLots} />
-          <LotGroup title="Ваши лоты" lots={offer.myLots} />
+          <LotGroup title="Лоты собеседника" lots={offer.partnerLots} deletedLotId={lot.status === "DELETED" ? lot.id : undefined} />
+          <LotGroup title="Ваши лоты" lots={offer.myLots} deletedLotId={lot.status === "DELETED" ? lot.id : undefined} />
         </>
       ) : <LotGroup title="Лот" lots={[lot]} />}
       {showProgress && offer && (

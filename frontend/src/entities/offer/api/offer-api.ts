@@ -27,6 +27,7 @@ function parseReference(value: unknown, key: "name" | "title"): OfferReference {
 
   return { id: value.id, label: value[key],
     image: typeof value.image === "string" ? value.image : undefined,
+    avatar: typeof value.avatar_url === "string" ? value.avatar_url : undefined,
     cost: typeof value.cost === "number" && Number.isFinite(value.cost) ? value.cost : undefined,
     category: typeof value.category === "string" ? value.category : undefined,
     region: typeof value.region === "string" ? value.region : undefined,

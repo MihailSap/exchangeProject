@@ -1,0 +1,22 @@
+databaseChangeLog:
+  - changeSet:
+      id: 039-backfill-cancelled-offer-close-date
+      author: exchange
+      changes:
+        - sql:
+            sql: |
+              UPDATE offers o
+              SET closed_at = (
+                  SELECT MAX(n.created_at)
+                  FROM notifications n
+                  WHERE n.type = 'OFFER_CANCELLED'
+                    AND n.link = '/offers/' || o.id::text
+              )
+              WHERE o.status = 'CANCELLED'
+                AND o.closed_at IS NULL
+                AND EXISTS (
+                    SELECT 1
+                    FROM notifications n
+                    WHERE n.type = 'OFFER_CANCELLED'
+                      AND n.link = '/offers/' || o.id::text
+                );

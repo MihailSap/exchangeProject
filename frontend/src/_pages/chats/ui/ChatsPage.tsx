@@ -82,6 +82,13 @@ function Workspace({ account }: { account: number }) {
     };
   }, [account, directId, router, attempt]);
   const selected = directId ? direct?.id === directId ? direct.chat : undefined : lotId ? result?.chat : offerId ? undefined : chats?.[0];
+  useEffect(() => {
+    if (!directId || !selected?.archived || archived) return;
+
+    const query = new URLSearchParams(params.toString());
+    query.set("folder", "archive");
+    router.replace(`/chats?${query.toString()}`, { scroll: false });
+  }, [archived, directId, params, router, selected?.archived]);
   const mobileOpen = Boolean(requested || lotId || offerId);
   const folder = chats ?? [];
   if (directFailure) return <Failure error={directFailure} retry={() => setAttempt((value) => value + 1)} />;

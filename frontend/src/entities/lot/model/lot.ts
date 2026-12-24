@@ -23,7 +23,7 @@ export type Lot = {
   revision?: number;
   region: string;
   photos: { id: number; name: string }[];
-  owner: { id: number; name: string; review_statistics: ReviewStatistics };
+  owner: { id: number; name: string; avatar_url?: string | null; review_statistics: ReviewStatistics };
   wants: {
     id?: number;
     want_type: "LOT" | "KEYWORDS" | "CATEGORY" | "ANY";

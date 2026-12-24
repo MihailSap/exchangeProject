@@ -7,4 +7,4 @@ export type OfferLotPreview = {
   image: string;
 };
 
-export type OfferPartnerPreview = { name: string; tone: string; rating: string; reviews: number };
+export type OfferPartnerPreview = { name: string; tone: string; avatar?: string; rating: string; reviews: number };

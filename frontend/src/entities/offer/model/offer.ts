@@ -19,7 +19,7 @@ export type Offer = {
   closedAt?: string;
 };
 
-export type OfferReference = { id: number; label: string; image?: string; cost?: number; category?: string; region?: string };
+export type OfferReference = { id: number; label: string; image?: string; avatar?: string; cost?: number; category?: string; region?: string };
 export type ServerOffer = Offer & {
   server: {
     myReviewId?: number | null;

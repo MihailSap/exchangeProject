@@ -150,7 +150,7 @@ function Composer({ lotId, viewerId }: { lotId: number; viewerId: number }) {
             <h2>Вы получаете</h2>
             <p className={styles.caption}>Один лот в обмен на ваш набор</p>
             <CatalogLotCard item={lot} exchange eager href={`/lots/${lotId}`} />
-            <OfferPartner partner={{ name: target.owner.name, tone: "blue" }} href={`/users/${target.owner.id}`} />
+            <OfferPartner partner={{ name: target.owner.name, tone: "blue", avatar: target.owner.avatar_url ?? undefined }} href={`/users/${target.owner.id}`} />
             {lots.length > 0 && <ExchangePrice offered={lots} target={lot} />}
             <button type="submit" className={styles.primary} disabled={!lots.length || busy || Boolean(messageError)}>
               {busy ? "Отправляем…" : "Предложить"}

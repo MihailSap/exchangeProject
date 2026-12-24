@@ -63,6 +63,17 @@
   line-height: 1.45;
 }
 
+.link {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.link:hover strong {
+  color: var(--color-brand);
+}
+
 .copy strong {
   font-size: 15px;
   font-weight: 600;

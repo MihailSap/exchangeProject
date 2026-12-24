@@ -123,7 +123,7 @@ export function ChatHistory({ chat, messageId, hasMore, onOlder, hasNewer, onNew
               {message.author === "system" ? (
                 <p id={`message-${message.id}`} className={styles.systemMessage}>{message.text}</p>
               ) : (
-                <article id={`message-${message.id}`} data-highlighted={message.id === messageId} className={`${styles.bubble} ${message.author === "self" ? styles.mine : ""}`}>
+                <article id={`message-${message.id}`} className={`${styles.bubble} ${message.author === "self" ? styles.mine : ""}`}>
                   <span className={styles.visuallyHidden}>{message.author === "self" ? "Вы" : chat.partner.name}</span>
                   {message.photos.length > 0 && (
                     <div className={`${styles.messagePhotos} ${message.photos.length === 1 ? styles.singlePhoto : ""}`}>
@@ -144,8 +144,7 @@ export function ChatHistory({ chat, messageId, hasMore, onOlder, hasNewer, onNew
                     <time dateTime={new Date(message.at).toISOString()}>{chatTime(message.at)}</time>
                     {message.author === "self" && (
                       <span aria-label={message.readAt ? "Прочитано" : "Отправлено"}>
-                        <Icon name="check" />
-                        {message.readAt && <Icon name="check" />}
+                        <Icon name={message.readAt ? "checkDouble" : "check"} />
                       </span>
                     )}
                     {message.author === "partner" && <ReportButton

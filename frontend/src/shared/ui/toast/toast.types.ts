@@ -4,5 +4,7 @@ export type ToastInput = {
   description?: string;
   kind: ToastKind;
   duration?: number;
+  href?: string;
+  onClick?: () => void;
 };
 export type ToastItem = ToastInput & { id: number; duration: number };

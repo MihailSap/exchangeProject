@@ -81,6 +81,7 @@ public class UserMapper {
         return new UserShortResponse(
                 user.getId(),
                 user.getName(),
+                user.getAvatarUrl(),
                 reviewStatistics
         );
     }

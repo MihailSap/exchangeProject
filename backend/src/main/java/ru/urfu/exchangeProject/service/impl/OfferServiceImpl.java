@@ -99,6 +99,17 @@ public class OfferServiceImpl implements OfferService {
                 predicates.add(root.get("status").in(statuses));
             }
 
+            if (statuses != null && statuses.containsAll(Set.of(
+                    OfferStatus.COMPLETED, OfferStatus.CANCELLED, OfferStatus.REJECTED
+            )) && query.getResultType() != Long.class) {
+                query.orderBy(
+                        criteriaBuilder.desc(criteriaBuilder.coalesce(
+                                root.<Instant>get("closedAt"), root.<Instant>get("createdAt")
+                        )),
+                        criteriaBuilder.desc(root.get("id"))
+                );
+            }
+
             return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
         };
 

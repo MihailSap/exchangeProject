@@ -11,13 +11,14 @@ import { EmptyState } from "@/src/shared/ui/empty-state";
 import { Icon } from "@/src/shared/ui/icon";
 import { Loading } from "@/src/shared/ui/loading";
 
-export function ChatList({ chats, selected, archived, search, unread, onSearch, hasMore, onNext, loading }: {
+export function ChatList({ chats, selected, archived, search, unread, onSearch, onFolderChange, hasMore, onNext, loading }: {
   chats: Chat[];
   selected?: string;
   archived: boolean;
   search: string;
   unread: number;
   onSearch: (value: string) => void;
+  onFolderChange: () => void;
   hasMore?: boolean;
   onNext?: () => void;
   loading: boolean;
@@ -44,11 +45,15 @@ export function ChatList({ chats, selected, archived, search, unread, onSearch, 
           />
         </label>
         <nav className={styles.folders} aria-label="Папки переписок">
-          <Link href="/chats" scroll={false} aria-current={archived ? undefined : "page"}>Активные</Link>
-          <Link href="/chats?folder=archive" scroll={false} aria-current={archived ? "page" : undefined}>Архив</Link>
+          <Link href="/chats" scroll={false} onClick={onFolderChange} aria-current={archived ? undefined : "page"}>Активные</Link>
+          <Link href="/chats?folder=archive" scroll={false} onClick={onFolderChange} aria-current={archived ? "page" : undefined}>Архив</Link>
         </nav>
       </div>
-      {loading ? <Loading compact label="Загружаем чаты…" /> : visible.length ? (
+      {loading ? (
+        <div className={styles.listLoading}>
+          <Loading compact label="Загружаем чаты…" />
+        </div>
+      ) : visible.length ? (
         <ul className={styles.chatList}>
           {visible.map((chat) => {
             const last = chat.lastMessage ?? chat.messages.at(-1);

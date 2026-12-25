@@ -53,6 +53,18 @@
   padding: 18px 16px 3px;
 }
 
+.listLoading {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  place-items: center;
+  padding: 12px;
+}
+
+.listLoading > div {
+  width: fit-content;
+}
+
 .listTitle,
 .detailsHeader,
 .progressHeading {

@@ -11,6 +11,8 @@ import { useChatLot } from "../model/use-chat-lot";
 import { useChatOffer } from "../model/use-chat-offer";
 import { useChats } from "../model/use-chats";
 
+import type { Chat } from "@/src/entities/chat";
+
 import { describeChat, getServerChat } from "@/src/entities/chat";
 import { useSession } from "@/src/entities/session";
 import { subscribeAccountEvents } from "@/src/shared/api/account-events";
@@ -35,6 +37,7 @@ function Workspace({ account }: { account: number }) {
   const { user } = useSession();
   const params = useSearchParams();
   const [search, setSearch] = useState("");
+  const [preservedChat, setPreservedChat] = useState<Chat>();
   const requested = params.get("chat");
   const offerId = requested ? null : params.get("offer");
   const lotId = requested || offerId ? null : params.get("lot");
@@ -81,7 +84,7 @@ function Workspace({ account }: { account: number }) {
       unsubscribe();
     };
   }, [account, directId, router, attempt]);
-  const selected = directId ? direct?.id === directId ? direct.chat : undefined : lotId ? result?.chat : offerId ? undefined : chats?.[0];
+  const selected = directId ? direct?.id === directId ? direct.chat : undefined : lotId ? result?.chat : offerId ? undefined : preservedChat ?? chats?.[0];
   useEffect(() => {
     if (!directId || !selected?.archived || archived) return;
 
@@ -101,7 +104,7 @@ function Workspace({ account }: { account: number }) {
 
   if (offer.error) return <Failure error={offer.error} retry={offer.retry} />;
 
-  if ((!chats && !search.trim() && !archived) || (mobileOpen && !selected)) return <Loading label="Загружаем чаты…" />;
+  if ((!chats && !search.trim() && !archived && !preservedChat) || (mobileOpen && !selected)) return <Loading label="Загружаем чаты…" />;
 
   if (!folder.length && !selected && !search.trim() && !archived) return (
     <EmptyState
@@ -119,6 +122,9 @@ function Workspace({ account }: { account: number }) {
         chats={folder}
         selected={selected?.id}
         archived={archived}
+        onFolderChange={() => {
+          if (selected) setPreservedChat(selected);
+        }}
         search={search}
         unread={unread}
         hasMore={hasMore}

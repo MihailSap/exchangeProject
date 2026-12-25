@@ -9,10 +9,12 @@ import { Icon } from "@/src/shared/ui/icon";
 export function CatalogSearch({
   initial,
   disabled,
+  onValueChange,
   onSearch,
 }: {
   initial: string;
   disabled: boolean;
+  onValueChange: (value: string) => void;
   onSearch: (value: string) => void;
 }) {
   const [value, setValue] = useState(initial);
@@ -40,7 +42,10 @@ export function CatalogSearch({
           maxLength={200}
           placeholder="Например, велосипед, кофемашина или урок английского"
           value={value}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => {
+            setValue(event.target.value);
+            onValueChange(event.target.value);
+          }}
           disabled={disabled}
         />
         {value && (
@@ -51,6 +56,7 @@ export function CatalogSearch({
             disabled={disabled}
             onClick={() => {
               setValue("");
+              onValueChange("");
               input.current?.focus();
             }}
           >

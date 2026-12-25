@@ -16,6 +16,7 @@ import { useCatalogPageSize } from "../model/use-catalog-page-size";
 import { useServerCatalog } from "../model/use-server-catalog";
 
 import type { CatalogQuery } from "../model/catalog";
+import type { CatalogFilters as Filters } from "../model/catalog";
 
 import { useCategories } from "@/src/entities/category/client";
 import { CatalogLotCard } from "@/src/entities/lot/ui";
@@ -41,6 +42,8 @@ export function CatalogBrowser({
   const { ready, user } = useSession();
   const server = useServerCatalog(query, pageSize, ready, user?.id, recommendations && Boolean(user?.emailConfirmed));
   const [pending, startTransition] = useTransition();
+  const [draftQuery, setDraftQuery] = useState(query.q);
+  const [draftFilters, setDraftFilters] = useState<Filters>(query);
   const [navigationKind, setNavigationKind] = useState<"replace" | "append">("replace");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const { state: categoryState, retry: retryCategories } = useCategories();
@@ -50,6 +53,19 @@ export function CatalogBrowser({
   const [regionLoading, setRegionLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const { notify } = useToast();
+  useEffect(() => {
+    setDraftQuery(query.q);
+    setDraftFilters({
+      type: query.type,
+      category: query.category,
+      region: query.region,
+      min: query.min,
+      max: query.max,
+      delivery: query.delivery,
+      pickup: query.pickup,
+    });
+  }, [query.category, query.delivery, query.max, query.min, query.pickup, query.q, query.region, query.type]);
+
   useEffect(() => {
     let active = true;
     setRegionLoading(true);
@@ -113,7 +129,8 @@ export function CatalogBrowser({
         key={query.q}
         initial={query.q}
         disabled={pending}
-        onSearch={(q) => navigate({ q })}
+        onValueChange={setDraftQuery}
+        onSearch={(q) => navigate({ ...draftFilters, q })}
       />
       <div className={styles.toolbar}>
         <span aria-live="polite">
@@ -184,8 +201,12 @@ export function CatalogBrowser({
               disabled={pending}
               categoriesDisabled={categoryState.status !== "ready"}
               regionsDisabled={regionLoading || Boolean(regionError)}
-              onApply={(filters) => navigate(filters)}
-              onReset={() => navigate(EMPTY_FILTERS)}
+              onDraftChange={setDraftFilters}
+              onApply={(filters) => navigate({ ...filters, q: draftQuery })}
+              onReset={() => {
+                setDraftFilters(EMPTY_FILTERS);
+                navigate({ ...EMPTY_FILTERS, q: draftQuery });
+              }}
             />
           </div>
         </aside>

@@ -19,6 +19,7 @@ type Props = {
   disabled: boolean;
   categoriesDisabled: boolean;
   regionsDisabled: boolean;
+  onDraftChange: (value: Filters) => void;
   onApply: (value: Filters) => void;
   onReset: () => void;
 };
@@ -30,6 +31,7 @@ export function CatalogFilters({
   disabled,
   categoriesDisabled,
   regionsDisabled,
+  onDraftChange,
   onApply,
   onReset,
 }: Props) {
@@ -37,6 +39,11 @@ export function CatalogFilters({
   const [touched, setTouched] = useState({ min: false, max: false });
   const errors = priceErrors(draft.min, draft.max);
   const invalid = Boolean(errors.min || errors.max);
+
+  function updateDraft(value: Filters): void {
+    setDraft(value);
+    onDraftChange(value);
+  }
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -64,7 +71,7 @@ export function CatalogFilters({
                   name="catalog-type"
                   value={option.value}
                   checked={draft.type === option.value}
-                  onChange={() => setDraft({ ...draft, type: option.value })}
+                  onChange={() => updateDraft({ ...draft, type: option.value })}
                 />
                 <span>{option.label}</span>
               </label>
@@ -81,7 +88,7 @@ export function CatalogFilters({
             variant="filter"
             value={draft.category}
             disabled={disabled || categoriesDisabled}
-            onChange={(category) => setDraft({ ...draft, category })}
+            onChange={(category) => updateDraft({ ...draft, category })}
             options={[
               { value: "", label: "Все категории" },
               ...(draft.category && !categories.some((item) => item.id === draft.category)
@@ -105,7 +112,7 @@ export function CatalogFilters({
             variant="filter"
             value={draft.region}
             disabled={disabled || regionsDisabled}
-            onChange={(region) => setDraft({ ...draft, region })}
+            onChange={(region) => updateDraft({ ...draft, region })}
             options={[
               { value: "", label: "Вся Россия" },
               ...(draft.region && !regions.includes(draft.region)
@@ -133,7 +140,7 @@ export function CatalogFilters({
                   aria-describedby={
                     touched[key] && errors[key] ? `catalog-${key}-error` : `catalog-${key}-hint`
                   }
-                  onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
+                  onChange={(event) => updateDraft({ ...draft, [key]: event.target.value })}
                   onBlur={() => setTouched({ ...touched, [key]: true })}
                 />
                 <span id={`catalog-${key}-hint`} className={styles.srOnly}>
@@ -154,7 +161,7 @@ export function CatalogFilters({
             <input
               type="checkbox"
               checked={draft.delivery}
-              onChange={(event) => setDraft({ ...draft, delivery: event.target.checked })}
+              onChange={(event) => updateDraft({ ...draft, delivery: event.target.checked })}
             />
             Доставка
           </label>
@@ -162,7 +169,7 @@ export function CatalogFilters({
             <input
               type="checkbox"
               checked={draft.pickup}
-              onChange={(event) => setDraft({ ...draft, pickup: event.target.checked })}
+              onChange={(event) => updateDraft({ ...draft, pickup: event.target.checked })}
             />
             Самовывоз
           </label>
@@ -175,7 +182,7 @@ export function CatalogFilters({
             type="button"
             className={styles.resetButton}
             onClick={() => {
-              setDraft(initial);
+              updateDraft(initial);
               setTouched({ min: false, max: false });
               onReset();
             }}
